@@ -45,6 +45,7 @@ After clone, install format hooks once: [guides/formatting.md](./guides/formatti
 | ---------------------------------------------------- | --------------------------------------------- |
 | [prompting](./guides/prompting.md)                   | Claude + OpenAI GPT-5.6 Sol / Astra checklist |
 | [writing-style](./guides/writing-style.md)           | Tone, language split, show-don't-narrate      |
+| [mermaid](./guides/mermaid.md)                       | Diagram types and rendering checks            |
 | [react-code-style](./guides/react-code-style.md)     | Portable React/TS style rules                 |
 | [commit-conventions](./guides/commit-conventions.md) | Atomic Conventional Commits + delivery        |
 | [formatting](./guides/formatting.md)                 | prek + oxfmt; Cursor hooks                    |

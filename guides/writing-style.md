@@ -32,6 +32,7 @@ Overcorrecting into telegraphese — dropping connecting words until someone who
 - No honorific speech level (경어체) in Korean work docs.
 - Prefer noun-form endings (명사형 어미) where natural for notes and operating docs.
 - Plain tone; no padding.
+- Keep established development terms such as `header`, `cache`, and `endpoint` in English. Write the surrounding sentence in Korean.
 
 ## Language — the reader decides
 
