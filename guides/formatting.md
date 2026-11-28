@@ -35,7 +35,7 @@ No application code in this repo yet; add paths to `.pre-commit-config.yaml` and
 ## One-time setup
 
 ```bash
-cd ~/Codes/agent-handbook   # or your clone path
+cd ~/Codes/personal/agent-handbook   # or your clone path
 
 # prek — pick one
 curl --proto '=https' --tlsv1.2 -LsSf https://github.com/j178/prek/releases/latest/download/prek-installer.sh | sh

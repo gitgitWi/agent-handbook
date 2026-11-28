@@ -16,7 +16,7 @@ settle-spec  →  planner  →  (plan-review → re-plan)*  →  develop …
 Clone, then use the skills already wired for this repo:
 
 ```bash
-git clone https://github.com/gitgitWi/agent-handbook.git ~/Codes/agent-handbook
+git clone https://github.com/gitgitWi/agent-handbook.git ~/Codes/personal/agent-handbook
 ```
 
 In this repository:
