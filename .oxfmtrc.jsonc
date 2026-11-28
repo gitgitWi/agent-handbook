@@ -6,6 +6,7 @@
     "**/.git/**",
     "**/pnpm-lock.yaml",
     "references/**",
-    "skills/write-for-human/templates/**",
+    "skills/global/write-for-human/templates/**",
+    "skills/global/statechart/scripts/**",
   ],
 }
