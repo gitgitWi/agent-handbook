@@ -2,8 +2,8 @@
   "name": "agent-handbook",
   "private": true,
   "scripts": {
-    "fmt": "oxfmt skills guides AGENTS.md README.md .cursor scripts/hooks .claude-plugin package.json .oxfmtrc.jsonc .pre-commit-config.yaml",
-    "fmt:check": "oxfmt --check skills guides AGENTS.md README.md .cursor scripts/hooks .claude-plugin package.json .oxfmtrc.jsonc .pre-commit-config.yaml",
+    "fmt": "oxfmt skills guides orchestration AGENTS.md README.md .cursor scripts/hooks .claude-plugin package.json .oxfmtrc.jsonc .pre-commit-config.yaml",
+    "fmt:check": "oxfmt --check skills guides orchestration AGENTS.md README.md .cursor scripts/hooks .claude-plugin package.json .oxfmtrc.jsonc .pre-commit-config.yaml",
     "prepare": "command -v prek >/dev/null && prek install --install-hooks || true"
   },
   "devDependencies": {
