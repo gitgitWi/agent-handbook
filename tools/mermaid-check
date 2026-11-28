@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# Render-check Mermaid blocks in Markdown files or a GitHub PR body with the official
+# Mermaid CLI in real headless Chrome. Passing means an SVG was actually generated.
+#
+# Usage:
+#   mermaid-check <file.md> [...]
+#   mermaid-check --pr <owner/repo> <N>
+#   mermaid-check --keep <file.md> [...]
+# Exit: 0 = all rendered, 1 = render failure, 2 = usage or missing tool.
+set -uo pipefail
+
+KEEP=""; FILES=(); PR_REPO=""; PR_NUM=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --keep) KEEP=1; shift ;;
+    -h|--help) echo "usage: mermaid-check <file.md> [...] | --pr <owner/repo> <N>"; exit 0 ;;
+    --pr)   PR_REPO="${2:-}"; PR_NUM="${3:-}"; shift 3 ;;
+    *)      FILES+=("$1"); shift ;;
+  esac
+done
+
+WORK="$(mktemp -d)"; trap '[ -n "$KEEP" ] || rm -rf "$WORK"' EXIT
+
+if [ -n "$PR_REPO" ]; then
+  [ -n "$PR_NUM" ] || { echo "✖ usage: mermaid-check --pr <owner/repo> <N>" >&2; exit 2; }
+  gh pr view "$PR_NUM" --repo "$PR_REPO" --json body \
+    | python3 -c 'import json,sys; sys.stdout.write(json.load(sys.stdin)["body"])' > "$WORK/pr.md" 2>/dev/null \
+    || { echo "✖ gh pr view 실패 — 계정을 확인한다 (gh auth switch)" >&2; exit 2; }
+  FILES=("$WORK/pr.md")
+fi
+[ ${#FILES[@]} -gt 0 ] || { echo "✖ usage: mermaid-check <file.md> [...] | --pr <owner/repo> <N>" >&2; exit 2; }
+
+# 로컬 mmdc 가 있으면 쓴다. 없으면 npx (느리다 — 블록당 10초쯤).
+if command -v mmdc >/dev/null 2>&1; then MMDC=(mmdc)
+else MMDC=(npx -y @mermaid-js/mermaid-cli@latest); echo "· mmdc 없음 → npx 사용 (느림). 자주 쓰면 npm i -g @mermaid-js/mermaid-cli"; fi
+
+FAIL=0; TOTAL=0
+for f in "${FILES[@]}"; do
+  [ -f "$f" ] || { echo "✖ 없음: $f" >&2; FAIL=$((FAIL+1)); continue; }
+  n=$(F="$f" W="$WORK" python3 -c '
+import os, re, sys
+src = open(os.environ["F"], encoding="utf-8").read()
+blocks = re.findall(r"```mermaid\n(.*?)\n```", src, re.S)
+for i, b in enumerate(blocks):
+    open(os.path.join(os.environ["W"], "blk%d.mmd" % (i + 1)), "w", encoding="utf-8").write(b)
+print(len(blocks))')
+  echo "=== $f — mermaid 블록 ${n}개 ==="
+  [ "${n:-0}" -eq 0 ] && continue
+  for i in $(seq 1 "$n"); do
+    TOTAL=$((TOTAL+1))
+    first="$(head -1 "$WORK/blk$i.mmd")"
+    if timeout 180 "${MMDC[@]}" -i "$WORK/blk$i.mmd" -o "$WORK/blk$i.svg" >"$WORK/blk$i.log" 2>&1 && [ -s "$WORK/blk$i.svg" ]; then
+      printf '  [%d] RENDER ok  %-24s %s bytes\n' "$i" "$first" "$(wc -c < "$WORK/blk$i.svg" | tr -d ' ')"
+    else
+      FAIL=$((FAIL+1))
+      printf '  [%d] RENDER FAIL  %s\n' "$i" "$first"
+      grep -iE "error|unsupported|expecting|parse" "$WORK/blk$i.log" | head -3 | sed 's/^/       /'
+      sed -n '1,3p' "$WORK/blk$i.mmd" | sed 's/^/       > /'
+      echo
+    fi
+  done
+done
+
+echo
+if [ "$FAIL" -eq 0 ]; then echo "✓ ${TOTAL}개 전부 렌더 성공"
+else echo "✖ ${TOTAL}개 중 ${FAIL}개 실패"; fi
+[ -n "$KEEP" ] && echo "SVG: $WORK"
+exit $([ "$FAIL" -eq 0 ] && echo 0 || echo 1)

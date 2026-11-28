@@ -1,0 +1,198 @@
+#!/usr/bin/env python3
+"""Lists every test in a repo at a git ref — file · line · level · marker · id · name — plus a per-file stand-in count.
+
+Reads files with `git show <ref>:<path>`; it never checks out, so it is safe on a main clone. A re-run after a refactor shows what moved without re-reading every file.
+
+Usage
+  bin/test-inventory <repo-dir> [--ref <git-ref>] [--path <regex>] [--ids-only] [--format md|tsv|json] [--files]
+
+  --ref      git ref to read (default HEAD). Use a remote ref, e.g. origin/test/0-web-tl-05
+  --path     only test files whose path matches this regex (e.g. 'features/auth|tests/e2e/auth')
+  --ids-only only tests whose name or docstring carries a plan id (1A-web-09/1, K-web-14, 1B-api-02/3 …)
+  --files    print the per-file table only (tests · lines · stand-in signals)
+
+Levels are guessed from the path and file content, not proven: e2e = a path under e2e/ or a *.e2e.* file;
+integration = 'integration' in the path, a Kotlin class ending in IntegrationTest, or @SpringBootTest /
+Testcontainers in the file; everything else = unit. The `appboot` flag marks a TS unit/integration file that
+re-imports the app (`vi.resetModules` + a page/route boot) — rules/testing.md §3 calls that an in-memory e2e.
+
+Markers: fails = vitest it.fails / Playwright test.fail / JUnit @ExpectedToFail · xfail = pytest xfail · skip · todo ·
+disabled (JUnit @Disabled). A Kotlin @DisplayName and a Python docstring are appended to the name.
+Exit 0 always when the ref resolves; 2 on usage errors.
+"""
+import argparse
+import json
+import re
+import subprocess
+import sys
+
+TEST_FILE = re.compile(r"(\.(test|spec|e2e)\.(ts|tsx|js|mjs)$)|(/test_[^/]*\.py$)|(^test_[^/]*\.py$)|(_test\.py$)|(src/test/.*\.(kt|java)$)")
+# Kotlin names cannot hold "/", so Auth writes 1B-auth-01_1 — accept "_" and print it as "/".
+PLAN_ID = re.compile(r"(?<![\w-])(K-[a-z]+-\d+|W-[a-z]+-\d+(?:[/_]\d+)?|[0-3][AB]?-[a-z]+(?:-[a-z]+)?-\d+(?:[/_]\d+)?)(?!\d)")
+TS_TEST = re.compile(r"^\s*(it|test)((?:\.(?:fails|fail|skip|only|todo|concurrent))*)(\.each\(.*?\))?\(\s*([\"'`])(.*?)\4")
+TS_FAIL_CALL = re.compile(r"^\s*test\.fail\(\s*(true|false|[a-zA-Z_])")
+PY_TEST = re.compile(r"^\s*(async\s+)?def\s+(test_\w+)\s*\(")
+KT_FUN = re.compile(r"fun\s+`([^`]+)`|fun\s+(\w+)\s*\(")
+SIGNALS = {
+    "ts": [r"vi\.mock\(", r"vi\.fn\(", r"vi\.spyOn\(", r"vi\.stubGlobal\(", r"page\.route\(", r"http\.(get|post|put|delete)\("],
+    "py": [r"mock\.patch", r"MagicMock", r"AsyncMock", r"monkeypatch\.setattr", r"Fake[A-Z]\w+\("],
+    "kt": [r"mockk<", r"every \{", r"@MockBean", r"@MockkBean", r"Mockito\.", r"WireMock"],
+}
+
+
+def git(repo, *args):
+    p = subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True)
+    if p.returncode:
+        raise SystemExit("✖ git %s: %s" % (" ".join(args), p.stderr.strip()[:200]))
+    return p.stdout
+
+
+def level_of(path, text):
+    low = path.lower()
+    if "/e2e/" in low or ".e2e." in low:
+        return "e2e"
+    if "integration" in low or re.search(r"IntegrationTest\.(kt|java)$", path) or "@SpringBootTest" in text or "Testcontainers" in text:
+        return "integration"
+    return "unit"
+
+
+def lang_of(path):
+    if path.endswith((".ts", ".tsx", ".js", ".mjs")):
+        return "ts"
+    if path.endswith(".py"):
+        return "py"
+    return "kt"
+
+
+def ts_tests(lines):
+    out = []
+    for i, line in enumerate(lines, 1):
+        m = TS_TEST.match(line)
+        if m:
+            mods = m.group(2) or ""
+            marker = "fails" if (".fails" in mods or ".fail" in mods) else "skip" if ".skip" in mods else "todo" if ".todo" in mods else ""
+            out.append({"line": i, "name": m.group(5), "marker": marker, "doc": ""})
+        elif TS_FAIL_CALL.match(line) and out and not out[-1]["marker"]:
+            out[-1]["marker"] = "fails"   # Playwright: test.fail(true, "…") inside the test body
+    return out
+
+
+def py_tests(lines):
+    out = []
+    for i, line in enumerate(lines, 1):
+        m = PY_TEST.match(line)
+        if not m:
+            continue
+        deco = " ".join(lines[max(0, i - 6):i - 1])
+        marker = "xfail" if "mark.xfail" in deco else "skip" if "mark.skip" in deco else ""
+        doc = ""
+        for nxt in lines[i:i + 4]:
+            s = nxt.strip()
+            if s.startswith(('"""', "'''")):
+                doc = s.strip("\"' ")
+                break
+            if s and not s.endswith(("(", ",", ")")) and not s.startswith(("#", ")")):
+                break
+        out.append({"line": i, "name": m.group(2), "marker": marker, "doc": doc})
+    return out
+
+
+def kt_tests(lines):
+    out = []
+    for i, line in enumerate(lines, 1):
+        if not re.search(r"@(Test|ParameterizedTest)\b", line):
+            continue
+        window = lines[max(0, i - 4):i + 6]
+        marker = ("fails" if any("@ExpectedToFail" in w for w in window)
+                  else "disabled" if any("@Disabled" in w for w in window) else "")
+        doc, why = "", ""
+        for w in window:
+            d = re.search(r'@DisplayName\("(.*?)"\)', w)
+            if d:
+                doc = d.group(1)
+            e = re.search(r'@ExpectedToFail\("(.*?)"\)', w)
+            if e:
+                why = e.group(1)   # "1A-auth-13/1: …" — the id lives here when the name has none
+        if why and not PLAN_ID.search(doc):
+            doc = (doc + " · " if doc else "") + why
+        for j, nxt in enumerate(lines[i - 1:i + 6]):
+            m = KT_FUN.search(nxt)
+            if m:
+                out.append({"line": i + j, "name": m.group(1) or m.group(2), "marker": marker, "doc": doc})
+                break
+    return out
+
+
+def main():
+    ap = argparse.ArgumentParser(add_help=True)
+    ap.add_argument("repo")
+    ap.add_argument("--ref", default="HEAD")
+    ap.add_argument("--path", default=None)
+    ap.add_argument("--ids-only", action="store_true")
+    ap.add_argument("--format", choices=("md", "tsv", "json"), default="md")
+    ap.add_argument("--files", action="store_true")
+    a = ap.parse_args()
+
+    paths = [p for p in git(a.repo, "ls-tree", "-r", "--name-only", a.ref).splitlines() if TEST_FILE.search(p)]
+    if a.path:
+        rx = re.compile(a.path)
+        paths = [p for p in paths if rx.search(p)]
+
+    tests, files = [], []
+    for path in paths:
+        text = git(a.repo, "show", "%s:%s" % (a.ref, path))
+        lines = text.splitlines()
+        lang = lang_of(path)
+        found = {"ts": ts_tests, "py": py_tests, "kt": kt_tests}[lang](lines)
+        lvl = level_of(path, text)
+        sig = sum(len(re.findall(rx, text)) for rx in SIGNALS[lang])
+        appboot = lang == "ts" and lvl != "e2e" and "vi.resetModules" in text and re.search(r"openPage|bootRoot|__root", text) is not None
+        kept = 0
+        for t in found:
+            m = PLAN_ID.search(t["name"]) or PLAN_ID.search(t["doc"])
+            pid = m.group(1).replace("_", "/") if m else ""
+            if a.ids_only and not pid:
+                continue
+            kept += 1
+            tests.append({"file": path, "line": t["line"], "level": lvl, "marker": t["marker"], "id": pid,
+                          "name": t["name"] if not t["doc"] else "%s — %s" % (t["name"], t["doc"][:120])})
+        if kept or not a.ids_only:
+            files.append({"file": path, "level": lvl, "tests": kept, "lines": len(lines), "stand_in_signals": sig,
+                          "appboot": appboot})
+
+    if a.format == "json":
+        json.dump({"ref": a.ref, "files": files, "tests": [] if a.files else tests}, sys.stdout, ensure_ascii=False, indent=1)
+        print()
+        return
+    sep = "\t" if a.format == "tsv" else " | "
+    pre, post = ("", "") if a.format == "tsv" else ("| ", " |")
+
+    def row(cells):
+        print(pre + sep.join(str(c).replace("|", "\\|") for c in cells) + post)
+
+    def head(cols):
+        row(cols)
+        if a.format == "md":
+            row(["---"] * len(cols))
+
+    by_level = {}
+    for t in tests:
+        by_level[t["level"]] = by_level.get(t["level"], 0) + 1
+    if a.format == "md":
+        print("ref `%s` · test files %d · tests %d (%s) · expected-fail %d" % (
+            a.ref, len(files), len(tests), ", ".join("%s %d" % kv for kv in sorted(by_level.items())),
+            sum(1 for t in tests if t["marker"] in ("fails", "xfail"))))
+        print()
+    head(["file", "level", "tests", "lines", "stand-in signals", "appboot"])
+    for f in sorted(files, key=lambda f: f["file"]):
+        row([f["file"], f["level"], f["tests"], f["lines"], f["stand_in_signals"], "yes" if f["appboot"] else ""])
+    if a.files:
+        return
+    print()
+    head(["id", "level", "marker", "name", "file:line"])
+    for t in sorted(tests, key=lambda t: (t["id"] or "~", t["file"], t["line"])):
+        row([t["id"], t["level"], t["marker"], t["name"], "%s:%d" % (t["file"], t["line"])])
+
+
+if __name__ == "__main__":
+    main()
