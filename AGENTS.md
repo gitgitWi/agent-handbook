@@ -16,7 +16,7 @@ Router for agents working in or with this handbook. Prefer the linked file over 
 
 ## Skills
 
-Canonical bodies live in `skills/global/<name>`. Repo-local `.agents/skills/` and `.claude/skills/` entries are symlinks.
+Canonical global bodies live in `skills/global/<name>`. Repo-local `.agents/skills/` and `.claude/skills/` entries are symlinks for the nine global skills.
 
 - [write-for-human](./skills/global/write-for-human/SKILL.md) — human-facing documents.
 - [settle-spec](./skills/global/settle-spec/SKILL.md) — lock intent and decisions before planning.
@@ -27,6 +27,39 @@ Canonical bodies live in `skills/global/<name>`. Repo-local `.agents/skills/` an
 - [statechart](./skills/global/statechart/SKILL.md) — statechart extraction and rendering workflow.
 - [code-review-brief](./skills/global/code-review-brief/SKILL.md) — prepare independent review material.
 - [review-triage](./skills/global/review-triage/SKILL.md) — classify PR feedback and turn it into approved fixes.
+
+Local stack contracts live in `skills/local/` and are linked per project with `scripts/handbook-link use`:
+
+- `dev-ts`
+- `dev-react-web`
+- `dev-react-native`
+- `dev-go`
+- `dev-kotlin-spring`
+- `dev-python`
+- `dev-container-k8s`
+
+## Orchestration
+
+- [orchestration/README.md](./orchestration/README.md) — role and lens map, boot contract, contract-versus-harness separation.
+- [orchestration/models.example.md](./orchestration/models.example.md) — abstract capability-tier roster shape.
+- [orchestration/roles/](./orchestration/roles/) — leader, planner, developer, reviewer, foreman, modeler.
+- [orchestration/protocol/](./orchestration/protocol/) — messaging, reporting, stop-overthinking.
+- [orchestration/harness/](./orchestration/harness/) — harness adapter shape and examples.
+
+## Tools
+
+Executables in `tools/`:
+
+- `mermaid-check`
+- `md-table-to-list`
+- `commit-check`
+- `test-inventory`
+- `spec-verify`
+- `doc-lint`
+
+Link installer:
+
+- `scripts/handbook-link` — install global skills and tools, link local stack contracts into a project, remove handbook-managed links, diagnose broken symlinks.
 
 ## Imperatives
 
