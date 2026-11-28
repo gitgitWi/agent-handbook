@@ -1,0 +1,180 @@
+#!/usr/bin/env python3
+"""Link agent-handbook skills and tools into agent harnesses.
+
+Usage:
+  handbook-link global [--dry-run] [--force] [--harnesses claude,codex,cursor,devin,antigravity]
+  handbook-link use <skill...> [--dir <repo>] [--remove] [--no-exclude]
+  handbook-link doctor [--dir <repo>]
+"""
+import argparse, os, re, subprocess, sys, time
+from pathlib import Path
+ROOT = Path(os.path.realpath(__file__)).resolve().parent.parent
+HOME = Path.home()
+PRIVATE = HOME / ".agent-handbook-private"
+HARNESSES = {
+    "claude": HOME / ".claude/skills", "codex": HOME / ".codex/skills",
+    "cursor": HOME / ".cursor/skills", "devin": HOME / ".config/devin/skills",
+    "antigravity": HOME / ".gemini/antigravity/skills",
+}
+
+def link(src, dst, force=False, dry=False):
+    src, prefix = src.resolve(), "DRY " if dry else ""
+    if dst.is_symlink():
+        if os.path.realpath(dst) == str(src):
+            print(f"{prefix}ok symlink {dst} -> {src}")
+            return True
+        print(f"{prefix}replace symlink {dst}")
+        if not dry: dst.unlink()
+    elif dst.exists():
+        if not force:
+            print(f"warning: {dst} is a real file or directory; skip (use --force to back up and replace)")
+            return False
+        bak = dst.with_name(dst.name + ".bak." + time.strftime("%Y%m%d%H%M%S"))
+        print(f"{prefix}backup {dst} -> {bak}")
+        if not dry: dst.rename(bak)
+    print(f"{prefix}link {dst} -> {src}")
+    if not dry:
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        os.symlink(src, dst)
+    return True
+
+def skill_dirs(base):
+    return sorted(p for p in base.iterdir() if p.is_dir() and (p / "SKILL.md").exists()) if base.exists() else []
+
+def global_cmd(a):
+    requested = set(a.harnesses.split(",")) if a.harnesses else set()
+    unknown = requested - set(HARNESSES)
+    if unknown:
+        print("unknown harness(es): " + ", ".join(sorted(unknown)), file=sys.stderr)
+        return 2
+    ok = link(ROOT, HOME / ".agent-handbook", a.force, a.dry_run)
+    targets = [HOME / ".agents/skills", HOME / ".claude/skills"]
+    targets += [p for n, p in HARNESSES.items() if n != "claude" and (n in requested or p.exists())]
+    skills = {p.name: p for p in skill_dirs(ROOT / "skills/global")}
+    private = {p.name: p for p in skill_dirs(PRIVATE / "skills/global")}
+    for root in targets:
+        for source in (skills, private):
+            for name, src in source.items(): ok &= link(src, root / name, a.force, a.dry_run)
+    for tool in sorted((ROOT / "tools").iterdir()):
+        if tool.is_file() and not tool.name.startswith("_") and tool.name != "README.md":
+            ok &= link(tool, HOME / ".local/bin" / tool.name, a.force, a.dry_run)
+    ok &= link(ROOT / "scripts/handbook-link", HOME / ".local/bin/handbook-link", a.force, a.dry_run)
+    return 0 if ok else 1
+
+def git(repo, *args):
+    return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True)
+
+def tracked(repo, rel):
+    return git(repo, "ls-files", "--error-unmatch", rel).returncode == 0
+
+def local_skill(name):
+    for base in (ROOT / "skills/local", PRIVATE / "skills/local"):
+        path = base / name
+        if (path / "SKILL.md").exists(): return path
+    raise KeyError(name)
+
+def extends_of(path):
+    text = (path / "SKILL.md").read_text(encoding="utf-8")
+    m = re.search(r"(?m)^extends:\s*([A-Za-z0-9_-]+)\s*$", text)
+    return [m.group(1)] if m else []
+
+def resolve_skills(names):
+    out, seen = [], set()
+    def visit(name):
+        if name in seen: return
+        seen.add(name)
+        path = local_skill(name)
+        for parent in extends_of(path): visit(parent)
+        out.append((name, path))
+    try:
+        for name in names: visit(name)
+    except KeyError as e:
+        print(f"unknown local skill: {e.args[0]}", file=sys.stderr)
+        return None
+    return out
+
+def exclude_path(repo):
+    r = git(repo, "rev-parse", "--git-common-dir")
+    if r.returncode: return None
+    common = Path(r.stdout.strip())
+    return ((repo / common).resolve() if not common.is_absolute() else common) / "info/exclude"
+
+def ensure_exclude(repo):
+    path = exclude_path(repo)
+    if path is None:
+        print(f"warning: not a git repository: {repo}")
+        return False
+    wanted = [".claude/skills/dev-*", ".agents/skills/dev-*"]
+    old = path.read_text(encoding="utf-8") if path.exists() else ""
+    missing = [x for x in wanted if x not in old.splitlines()]
+    if not missing:
+        print(f"ok exclude {path}")
+        return True
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as f: f.write("\n# handbook-managed\n" + "\n".join(missing) + "\n")
+    print(f"update exclude {path}")
+    return True
+
+def handbook_symlink(path):
+    real = os.path.realpath(path) if path.is_symlink() else ""
+    return bool(real) and (str(ROOT) in real or str(PRIVATE) in real or "agent-handbook" in real)
+
+def use_cmd(a):
+    repo, skills = Path(a.dir).resolve(), resolve_skills(a.skills)
+    if not repo.exists():
+        print(f"missing repo dir: {repo}", file=sys.stderr)
+        return 2
+    if skills is None: return 2
+    ok = True
+    for harness in (".claude/skills", ".agents/skills"):
+        root = repo / harness
+        for name, src in skills:
+            dst, rel = root / name, f"{harness}/{name}"
+            if a.remove:
+                if dst.is_symlink() and handbook_symlink(dst):
+                    print(f"remove {dst}"); dst.unlink()
+                elif dst.exists() or dst.is_symlink(): print(f"skip non-handbook path {dst}")
+                continue
+            if tracked(repo, rel):
+                print(f"warning: {rel} is git-tracked; skip"); ok = False; continue
+            if dst.exists() and not dst.is_symlink():
+                print(f"warning: {dst} is a real file or directory; skip"); ok = False; continue
+            if dst.is_symlink(): dst.unlink()
+            root.mkdir(parents=True, exist_ok=True)
+            os.symlink(src.resolve(), dst)
+            print(f"link {dst} -> {src.resolve()}")
+    if not a.remove and not a.no_exclude: ok &= ensure_exclude(repo)
+    return 0 if ok else 1
+
+def broken_in(root):
+    return [p for p in root.rglob("*") if p.is_symlink() and not p.exists()] if root.exists() else []
+
+def doctor_cmd(a):
+    roots = [HOME / ".agent-handbook", HOME / ".agents/skills", HOME / ".claude/skills", HOME / ".local/bin"]
+    if a.dir:
+        repo = Path(a.dir).resolve()
+        roots += [repo / ".agents/skills", repo / ".claude/skills"]
+    broken = []
+    for root in roots:
+        broken += [root] if root.is_symlink() and not root.exists() else broken_in(root)
+    for path in broken: print(f"broken symlink: {path}")
+    print(f"doctor: {len(broken)} broken symlink(s)")
+    return 1 if broken else 0
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    g = sub.add_parser("global")
+    g.add_argument("--dry-run", action="store_true"); g.add_argument("--force", action="store_true"); g.add_argument("--harnesses")
+    g.set_defaults(fn=global_cmd)
+    u = sub.add_parser("use")
+    u.add_argument("skills", nargs="+"); u.add_argument("--dir", default=".")
+    u.add_argument("--remove", action="store_true"); u.add_argument("--no-exclude", action="store_true")
+    u.set_defaults(fn=use_cmd)
+    d = sub.add_parser("doctor")
+    d.add_argument("--dir"); d.set_defaults(fn=doctor_cmd)
+    args = ap.parse_args()
+    return args.fn(args)
+
+if __name__ == "__main__":
+    sys.exit(main())

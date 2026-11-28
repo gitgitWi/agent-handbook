@@ -1,0 +1,243 @@
+#!/usr/bin/env bun
+// Run TLC configurations and Lean builds for formal specifications, comparing TLC
+// outcomes with each specs directory's expected.json baseline.
+//
+// Requires Bun. Install Bun or run through a project environment that provides it.
+
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, dirname, join, relative, resolve } from "node:path";
+import { spawn, spawnSync } from "node:child_process";
+
+const USAGE = `spec-verify — run formal specification checks
+
+  spec-verify                       discover specs and run all TLC checks
+  spec-verify <project> [...]       narrow to project name(s)
+  spec-verify --specs-root <dir>    use <dir> instead of the current directory
+  spec-verify --only <prefix>       narrow to config name prefix (repeatable)
+  spec-verify --engine tla-ts       use tla-ts instead of JVM TLC
+  spec-verify --lean                run lake build for Lean spec directories
+  spec-verify --update              rewrite expected.json after an intentional model change
+  spec-verify --list                list discovered directories and configs only
+  spec-verify --json                print one JSON result object
+  spec-verify --jobs N              parallel TLC jobs (default 4)
+
+Discovery: if <root>/specs/tla or <root>/specs/lean exists, <root> is one project.
+Otherwise <root>/projects/*/specs is scanned. If neither shape exists, the command
+prints this usage and exits 2.
+
+Requires Bun. JVM TLC uses TLA2TOOLS plus JAVA when set, otherwise mise.
+Exit: 0 all matched, 1 mismatch/new/error, 2 usage, 3 missing tool`;
+
+const ROOT = resolve(dirname(Bun.main), "..");
+const FLAGS = ["-tool", "-workers", "1", "-fp", "0", "-lncheck", "final"];
+const TLC_TOOL = "http:tla2tools[url=https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar,checksum=sha256:936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88]@1.7.4";
+const JAVA_TOOL = "java@temurin-25";
+
+type Outcome = { outcome: "pass" | "violation" | "deadlock" | "error"; invariant: string | null; distinct: number | null };
+type Row = { project: string; cfg: string; got: Outcome; want: Outcome | null; status: "OK" | "CHANGED" | "NEW" | "ERROR" };
+type Opts = { projects: string[]; only: string[]; engine: "jvm" | "tla-ts"; lean: boolean; update: boolean; list: boolean; json: boolean; jobs: number; specsRoot: string };
+
+async function main(): Promise<number> {
+  const opts = parseArgs(process.argv.slice(2));
+  const dirs = findTlaDirs(opts);
+  const leanDirs = findLeanDirs(opts);
+  if (!dirs.length && !leanDirs.length) exit(`No formal specs found under ${opts.specsRoot}
+
+${USAGE}`, 2);
+  if (opts.list) {
+    for (const d of dirs) console.log(`${d.project}\t${d.cfgs.length} cfg\t${relative(ROOT, d.dir)}${existsSync(join(d.dir, "expected.json")) ? "" : "\t(expected.json 없음)"}`);
+    for (const l of leanDirs) console.log(`${l.project}\tlean\t${relative(ROOT, l.dir)}`);
+    return 0;
+  }
+  const runner = opts.engine === "jvm" ? jvmRunner() : tlaTsRunner();
+  const jobs = dirs.flatMap((d) => d.cfgs.filter((c) => !opts.only.length || opts.only.some((p) => c.startsWith(p))).map((cfg) => ({ ...d, cfg })));
+  const results = await pool(jobs, opts.jobs, async (j) => ({ j, got: await runCfg(runner, j.dir, j.cfg) }));
+  const rows: Row[] = [];
+  const missing: string[] = [];
+  for (const d of dirs) {
+    const want = readExpected(d.dir);
+    const mine = results.filter((r) => r.j.dir === d.dir);
+    for (const { j, got } of mine) {
+      const w = want[j.cfg] ?? null;
+      const status = got.outcome === "error" ? "ERROR" : !w ? "NEW" : same(got, w) ? "OK" : "CHANGED";
+      rows.push({ project: d.project, cfg: j.cfg, got, want: w, status });
+    }
+    if (!opts.only.length) for (const c of Object.keys(want)) if (!d.cfgs.includes(c)) missing.push(`${d.project}/${c}`);
+    if (opts.update && mine.length) writeExpected(d.dir, Object.fromEntries(mine.map((r) => [r.j.cfg, r.got])), d.cfgs, opts.engine);
+  }
+  const lean = opts.lean ? leanDirs.map(buildLean) : [];
+  report(rows, missing, lean, opts);
+  if (opts.update) return 0;
+  const bad = rows.some((r) => r.status !== "OK") || missing.length > 0 || lean.some((l) => !l.ok);
+  return bad ? 1 : 0;
+}
+
+function parseArgs(args: string[]): Opts {
+  const o: Opts = { projects: [], only: [], engine: "jvm", lean: false, update: false, list: false, json: false, jobs: 4, specsRoot: process.cwd() };
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i]!;
+    if (a === "-h" || a === "--help") exit(USAGE, 0);
+    else if (a === "--only") o.only.push(args[++i] ?? exit(USAGE, 2));
+    else if (a === "--engine") {
+      const e = args[++i];
+      if (e !== "jvm" && e !== "tla-ts") exit(`--engine 은 jvm 또는 tla-ts\n\n${USAGE}`, 2);
+      o.engine = e;
+    } else if (a === "--jobs") o.jobs = Math.max(1, Number(args[++i]) || 4);
+    else if (a === "--specs-root") o.specsRoot = resolve(args[++i] ?? exit(USAGE, 2));
+    else if (a === "--lean") o.lean = true;
+    else if (a === "--update") o.update = true;
+    else if (a === "--list") o.list = true;
+    else if (a === "--json") o.json = true;
+    else if (a.startsWith("-")) exit(`모르는 인자: ${a}\n\n${USAGE}`, 2);
+    else o.projects.push(a);
+  }
+  return o;
+}
+
+function findTlaDirs(opts: Opts) {
+  return specDirs(opts, "tla").map(({ project, dir }) => ({ project, dir, cfgs: readdirSync(dir).filter((f) => f.endsWith(".cfg")).sort() })).filter((d) => d.cfgs.length);
+}
+
+function findLeanDirs(opts: Opts) {
+  return specDirs(opts, "lean").filter((d) => existsSync(join(d.dir, "lakefile.lean")) || existsSync(join(d.dir, "lakefile.toml")));
+}
+
+function specDirs(opts: Opts, kind: "tla" | "lean") {
+  const root = resolve(opts.specsRoot);
+  const single = join(root, "specs", kind);
+  if (existsSync(single)) {
+    const project = basename(root);
+    return !opts.projects.length || opts.projects.includes(project) ? [{ project, dir: single }] : [];
+  }
+  const base = join(root, "projects");
+  if (!existsSync(base)) return [];
+  return readdirSync(base, { withFileTypes: true })
+    .filter((e) => e.isDirectory() && (!opts.projects.length || opts.projects.includes(e.name)))
+    .map((e) => ({ project: e.name, dir: join(base, e.name, "specs", kind) }))
+    .filter((d) => existsSync(d.dir))
+    .sort((a, b) => a.project.localeCompare(b.project));
+}
+
+type Runner = (dir: string, cfg: string, module: string, meta: string) => string[];
+
+function jvmRunner(): Runner {
+  const [jar, java] = findTlc();
+  return (_dir, cfg, module, meta) => [java, "-Xmx2g", `-Djava.io.tmpdir=${meta}`, "-cp", jar, "tlc2.TLC", ...FLAGS, "-metadir", meta, "-config", cfg, module];
+}
+
+function tlaTsRunner(): Runner {
+  const bin = process.env.TLA_TS || "tla-ts";
+  if (spawnSync("sh", ["-c", `command -v "${bin}"`]).status !== 0) exit(`tla-ts 를 찾지 못함: TLA_TS 에 경로를 주거나 PATH 에 둔다`, 3);
+  return (_dir, cfg, module, meta) => [bin, ...FLAGS, "-metadir", meta, "-config", cfg, module];
+}
+
+function findTlc(): [string, string] {
+  if (process.env.TLA2TOOLS) return [process.env.TLA2TOOLS, process.env.JAVA || "java"];
+  const env = { ...process.env, MISE_CEILING_PATHS: ROOT };
+  const mise = (...a: string[]) => spawnSync("mise", a, { env, cwd: ROOT, encoding: "utf8" }).stdout?.trim() ?? "";
+  const jarDir = mise("where", TLC_TOOL);
+  const java = process.env.JAVA || mise("which", "java", "--tool", JAVA_TOOL);
+  if (!jarDir || !java) exit(`TLC 를 찾지 못함: TLA2TOOLS 와 JAVA 를 주거나, skills/statechart 처럼 mise install ${JAVA_TOOL} '<tla2tools>' 를 먼저`, 3);
+  return [join(jarDir, "tla2tools.jar"), java];
+}
+
+async function runCfg(runner: Runner, dir: string, cfg: string): Promise<Outcome> {
+  const module = cfg.split("-")[0]!.replace(/\.cfg$/, "");
+  const meta = mkdtempSync(join(tmpdir(), "tlc-"));
+  try {
+    const [cmd, ...args] = runner(dir, cfg, module, meta);
+    const { code, out } = await run(cmd!, args, dir);
+    return parseTlc(out, code);
+  } finally {
+    rmSync(meta, { recursive: true, force: true });
+  }
+}
+
+function parseTlc(out: string, code: number): Outcome {
+  const counts = [...out.matchAll(/(\d+) states generated, (\d+) distinct states found/g)];
+  const distinct = counts.length ? Number(counts.at(-1)![2]) : null;
+  const inv = out.match(/Invariant (\w+) is violated/);
+  if (inv) return { outcome: "violation", invariant: inv[1]!, distinct };
+  if (out.includes("Deadlock reached")) return { outcome: "deadlock", invariant: null, distinct };
+  if (/Temporal properties were violated/.test(out)) return { outcome: "violation", invariant: "temporal", distinct };
+  if (code === 0 && out.includes("No error has been found")) return { outcome: "pass", invariant: null, distinct };
+  return { outcome: "error", invariant: (out.trim().split("\n").at(-1) ?? "?").slice(0, 200), distinct };
+}
+
+function run(cmd: string, args: string[], cwd: string): Promise<{ code: number; out: string }> {
+  return new Promise((res) => {
+    const p = spawn(cmd, args, { cwd });
+    let out = "";
+    p.stdout.on("data", (b) => (out += b));
+    p.stderr.on("data", (b) => (out += b));
+    p.on("error", (e) => res({ code: 127, out: String(e) }));
+    p.on("close", (code) => res({ code: code ?? 1, out }));
+  });
+}
+
+async function pool<T, R>(items: T[], n: number, fn: (t: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(items.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await fn(items[i]!);
+    }
+  }));
+  return out;
+}
+
+function readExpected(dir: string): Record<string, Outcome> {
+  const f = join(dir, "expected.json");
+  return existsSync(f) ? JSON.parse(readFileSync(f, "utf8")).configs ?? {} : {};
+}
+
+function writeExpected(dir: string, got: Record<string, Outcome>, cfgs: string[], engine: string) {
+  const kept = Object.fromEntries(Object.entries(readExpected(dir)).filter(([k]) => cfgs.includes(k)));
+  const configs = Object.fromEntries(Object.entries({ ...kept, ...got }).sort(([a], [b]) => (a < b ? -1 : 1)));
+  const engineName = engine === "jvm" ? "JVM TLC 2.19 (tla2tools v1.7.4)" : "tla-ts";
+  const doc = { flags: `${FLAGS.join(" ")} (no -deadlock)`, engine: engineName, configs };
+  writeFileSync(join(dir, "expected.json"), JSON.stringify(doc, null, 1) + "\n");
+}
+
+function same(a: Outcome, b: Outcome) {
+  return a.outcome === b.outcome && a.invariant === b.invariant && a.distinct === b.distinct;
+}
+
+function buildLean(d: { project: string; dir: string }) {
+  const lake = spawnSync("lake", ["build"], { cwd: d.dir, encoding: "utf8" });
+  const audit = existsSync(join(d.dir, "check-audit.sh")) ? spawnSync("bash", ["check-audit.sh"], { cwd: d.dir, encoding: "utf8" }) : null;
+  const warnings = ((lake.stdout ?? "") + (lake.stderr ?? "")).split("\n").filter((l) => /warning:/.test(l)).length;
+  const ok = lake.status === 0 && (!audit || audit.status === 0);
+  const tail = ((lake.stdout ?? "") + (lake.stderr ?? "") + (audit ? (audit.stdout ?? "") + (audit.stderr ?? "") : "")).trim().split("\n").slice(-3).join(" | ");
+  return { project: d.project, dir: relative(ROOT, d.dir), ok, lake: lake.status ?? (lake.error ? 127 : 1), audit: audit ? audit.status : null, warnings, tail };
+}
+
+function fmt(r: Outcome | null) {
+  if (!r) return "없음";
+  return `${r.outcome}${r.invariant ? ` ${r.invariant}` : ""} · ${r.distinct ?? "?"} distinct`;
+}
+
+function report(rows: Row[], missing: string[], lean: ReturnType<typeof buildLean>[], opts: Opts) {
+  const count = (s: Row["status"]) => rows.filter((r) => r.status === s).length;
+  if (opts.json) {
+    console.log(JSON.stringify({ engine: opts.engine, summary: { OK: count("OK"), CHANGED: count("CHANGED"), NEW: count("NEW"), ERROR: count("ERROR"), MISSING: missing.length }, rows, missing, lean }, null, 1));
+    return;
+  }
+  for (const project of [...new Set(rows.map((r) => r.project))]) {
+    const mine = rows.filter((r) => r.project === project);
+    console.log(`\n## ${project} (${mine.filter((r) => r.status === "OK").length}/${mine.length} 일치)`);
+    for (const r of mine) if (r.status !== "OK") console.log(`${r.status.padEnd(7)} ${r.cfg}: ${fmt(r.got)}${r.want ? `  (기대 ${fmt(r.want)})` : ""}`);
+  }
+  for (const m of missing) console.log(`MISSING ${m}: expected.json 에 있는데 설정 파일이 없음`);
+  for (const l of lean) console.log(`LEAN    ${l.project}: ${l.ok ? "OK" : "FAIL"} lake=${l.lake}${l.audit === null ? "" : ` audit=${l.audit}`} warnings=${l.warnings}${l.ok ? "" : `  ${l.tail}`}`);
+  console.log(`\n${opts.engine}: OK ${count("OK")} · CHANGED ${count("CHANGED")} · NEW ${count("NEW")} · ERROR ${count("ERROR")} · MISSING ${missing.length}${opts.update ? " — expected.json 갱신함" : ""}`);
+}
+
+function exit(msg: string, code: number): never {
+  (code === 0 ? console.log : console.error)(msg);
+  process.exit(code);
+}
+
+process.exit(await main());
