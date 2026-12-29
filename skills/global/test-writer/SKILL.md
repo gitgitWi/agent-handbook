@@ -18,12 +18,12 @@ If any input is missing, inspect the repository before writing. Do not invent a 
 
 ## Enforcement hierarchy
 
-Type system → linter/formatter → executable test → doc. When asked to document an invariant, regression, or boundary rule, write the check instead:
+Type system → linter/formatter → executable test → doc. When asked to document an invariant, regression, or boundary rule, write the check first. Add prose only if the requester still wants it after seeing the check.
 
 - Behavioral invariant or spec line: unit, integration, or e2e test.
 - Regression: a test that fails on the pre-fix code.
 - Architecture or boundary rule: lint rule or architecture test.
-- Stateful protocol or UI state machine: `tla-ts` or `react-tla` model check when formal verification applies, through [spec-verify](../spec-verify/SKILL.md).
+- Stateful protocol or UI state machine: `tla-ts` (`tools/spec-verify --engine tla-ts`) or `react-tla` model check when formal verification applies, through [spec-verify](../spec-verify/SKILL.md).
 
 Do not add a code comment or doc paragraph that restates what a passing check already proves.
 

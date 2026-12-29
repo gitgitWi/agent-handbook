@@ -10,7 +10,7 @@ description: Activate locally when implementing or reviewing a Rust crate, servi
 - Follow the repository layout. When none exists, use a Cargo workspace: root `Cargo.toml` with `[workspace]` members under `crates/`, binaries in `src/main.rs` or `src/bin/`, and logic in library crates.
 - Keep `main` thin. Wiring belongs in a library crate that tests can call.
 - Commit `Cargo.lock` for binaries and services. Follow the repository's policy for library-only workspaces.
-- Share dependency versions and lint settings through `[workspace.dependencies]` and `[workspace.lints]` where the workspace uses them.
+- Share dependency versions and lint settings through `[workspace.dependencies]` and `[workspace.lints]` where the workspace uses them. Each member opts in with `[lints] workspace = true`.
 - Keep the public API small. Prefer `pub(crate)` unless another crate needs the item.
 - If a change touches container or deploy files, read [../dev-container-k8s/SKILL.md](../dev-container-k8s/SKILL.md) before editing.
 
@@ -18,7 +18,7 @@ description: Activate locally when implementing or reviewing a Rust crate, servi
 
 - Enforce with types, clippy lints, and tests, not comments. Encode invariants in types (newtypes, enums, `NonZero*`) before writing a runtime check.
 - Do not use `unwrap()` or `expect()` in production paths without a justification. Return `Result` with context at boundaries; an `expect` message states the invariant that makes the panic impossible.
-- Do not silence a clippy lint without `#[expect(...)]` or `#[allow(...)]` plus a reason at the narrowest scope.
+- Do not silence a clippy lint without a reason at the narrowest scope: `#[expect(..., reason = "...")]` when `rust-version` is 1.81 or later, else `#[allow(...)]` plus a comment.
 - Avoid `unsafe` unless the approved design requires it. Every `unsafe` block has a `// SAFETY:` comment.
 - Test placement: follow [guides/testing.md](../../../guides/testing.md). Unit-test pure logic in-module, put crate-boundary behavior in `tests/`, and use real containers for persistence, queues, and locks.
 - When dependencies change, commit `Cargo.toml` and `Cargo.lock` in the same commit as the source change.
@@ -29,8 +29,8 @@ Minimum gates:
 
 ```text
 format   cargo fmt --all --check → exit 0
-lint     cargo clippy --all-targets -- -D warnings → exit 0
-tests    cargo test → exit 0
+lint     cargo clippy --workspace --all-targets -- -D warnings → exit 0
+tests    cargo test --workspace → exit 0
 image    docker build or repository image task → exit 0 when deploy config changed
 ```
 

@@ -11,11 +11,11 @@ summary:
 
 ## Structure — Feature-Sliced Design
 
-Use [Feature-Sliced Design](https://feature-sliced.design/) (FSD): layers `app` → `pages` → `widgets` → `features` → `entities` → `shared`, slices inside a layer, and a Public API `index.ts` per slice.
+Use [Feature-Sliced Design](https://feature-sliced.design/) (FSD): layers `app` → `pages` → `widgets` → `features` → `entities` → `shared`, slices inside `pages` through `entities` with a Public API `index.ts` per slice, and a Public API per segment in `shared`.
 
 Enforce boundaries with a linter. Do not write prose rules for a boundary a linter can check.
 
-- [Steiger](https://github.com/feature-sliced/steiger): install `steiger` and `@feature-sliced/steiger-plugin`, then run `npx steiger ./src` in CI and in the pre-merge gate.
+- [Steiger](https://github.com/feature-sliced/steiger): install `steiger` and `@feature-sliced/steiger-plugin`, then run `npx steiger ./src` in CI and in the pre-merge gate. Add `--fail-on-warnings` so warnings fail CI.
 - `eslint-plugin-boundaries`: configure layer direction, cross-slice import blocking, and Public API-only imports where the project already runs ESLint.
 - A boundary violation is a lint failure. Fix the import or record an explicit lint exception with a reason; do not add a comment that explains the violation.
 
@@ -23,6 +23,7 @@ Rules no linter checks:
 
 - Route files stay thin. They compose page or widget modules and hold no feature logic.
 - Move code to `shared` on second use, not before.
+- Import `shared` by segment subpath. Do not create a root `shared/index.ts` barrel.
 - Never re-export server-only modules from a client Public API. Keep them in a `server` segment.
 - Do not statically re-export deferred screens, dialogs, or heavy panels from a Public API. Expose them as `export const loadX = () => import("./X")` or a `LazyChunk` wrapper.
 
@@ -47,7 +48,7 @@ Run `npx react-doctor@latest --verbose --scope changed` for changed React code.
 
 ## StyleX and Astryx
 
-- Use Astryx primitives first. Write a local component only where no fitting part exists.
+- Use Astryx primitives first. Write a local component only where no fitting part exists. Do not replace an Astryx part only to save bytes.
 - Define styles with `stylex.create` beside the component, using theme tokens for color and font size.
 - Load heavy overlays (dialogs, calendars, popovers) through dynamic `import()`.
 - No raw string `className` outside an explicit third-party allowlist.

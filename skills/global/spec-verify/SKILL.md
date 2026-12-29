@@ -70,6 +70,12 @@ Do not let reviewer B rely on A's summary. B reads the actual design, code, mode
     implementation mismatches, and follow-up actions.
 ```
 
+## Model checkers
+
+- JVM TLC: default engine of `tools/spec-verify`.
+- [tla-ts](https://github.com/aidenybai/tla-ts): JavaScript/TypeScript TLA+ checker without a JVM; run `tools/spec-verify --engine tla-ts`.
+- [react-tla](https://github.com/kitten/react-tla): TLA+-style model checking for React and TypeScript UI state logic.
+
 ## Non-vacuity
 
 A passing property is not evidence unless the model can reach the interesting state.
