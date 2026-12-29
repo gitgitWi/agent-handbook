@@ -15,6 +15,7 @@ summary:
 intent → spec → plan → develop → verify → review → PR
 ```
 
+- Every task starts with an intent briefing: the agent states what it understood, the user confirms or corrects it, and only then does work start. See [settle-spec](../skills/global/settle-spec/SKILL.md).
 - `intent.md` records problem, outcome, scope, done-when, open questions, and decisions once in the user or team language.
 - `spec.md` records observable behavior and decisions for approval.
 - `plan.md` records slices, facts, quantitative completion criteria, and rejected alternatives.

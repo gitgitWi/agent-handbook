@@ -19,7 +19,7 @@ Router for agents working in or with this handbook. Prefer the linked file over 
 Canonical global bodies live in `skills/global/<name>`. Repo-local `.agents/skills/` and `.claude/skills/` entries are symlinks for the nine global skills.
 
 - [write-for-human](./skills/global/write-for-human/SKILL.md) — human-facing documents.
-- [settle-spec](./skills/global/settle-spec/SKILL.md) — lock intent and decisions before planning.
+- [settle-spec](./skills/global/settle-spec/SKILL.md) — brief the understood intent, get confirmation, and record it in `intent.md` before work.
 - [planner](./skills/global/planner/SKILL.md) — two-pass `spec.md` then `plan.md`.
 - [test-writer](./skills/global/test-writer/SKILL.md) — behavior-first test placement and evidence.
 - [pr-writer](./skills/global/pr-writer/SKILL.md) — reviewable PR title and body.
@@ -68,4 +68,5 @@ Link installer:
 3. Show structure; do not narrate it.
 4. Write task documents once in the user or team language; never maintain a translated duplicate.
 5. Use abstract capability tiers in durable guidance; do not pin minor model versions.
-6. Before commit, run prek and oxfmt on in-scope paths — [guides/formatting.md](./guides/formatting.md).
+6. Before starting a task, brief the user on the intent you understood and record the confirmed version in `intent.md` — [settle-spec](./skills/global/settle-spec/SKILL.md).
+7. Before commit, run prek and oxfmt on in-scope paths — [guides/formatting.md](./guides/formatting.md).

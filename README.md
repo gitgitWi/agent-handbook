@@ -108,7 +108,7 @@ This keeps private operational detail out of the public core while letting each 
 Global workflow skills:
 
 - `write-for-human` — write a document a person can act on.
-- `settle-spec` — lock intent, decisions, and done-when.
+- `settle-spec` — brief the understood intent, then lock decisions and done-when in `intent.md`.
 - `planner` — write approved `spec.md` and executable `plan.md`.
 - `test-writer` — place behavior-first tests at the correct level.
 - `pr-writer` — write a reviewable diagram-first PR body.
