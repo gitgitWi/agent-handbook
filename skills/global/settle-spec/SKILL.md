@@ -1,6 +1,6 @@
 ---
 name: settle-spec
-description: Grilling-style spec consolidation. Use when a user gives a product or engineering task with unresolved choices. Produces exactly one intent.md in the user or team language — design-tree questioning with recommendation plus alternatives, agent facts separated from user decisions.
+description: Intent briefing and spec consolidation. Use before starting any new task or changing the direction of one, and whenever a request has unresolved choices. Briefs the user on what the agent understood, waits for confirmation, and records it in exactly one intent.md in the user or team language — design-tree questioning with recommendation plus alternatives, agent facts separated from user decisions.
 ---
 
 # settle-spec
@@ -18,6 +18,28 @@ Retired outputs:
 - a language-suffixed brief copy
 - `brief.md` as a duplicate of the same facts
 - any second language copy
+
+## Intent briefing
+
+Before work starts, tell the user what you understood and let them correct it. Read-only fact-finding may come first; edits, launches, and external actions may not.
+
+```text
+brief in the conversation:
+  goal and priority order, in the user's terms
+  what is in, out, and deferred
+  facts you checked that change the task, including any that contradict the request or your own earlier statement
+  your interpretations, labelled as yours and not as the user's words
+  the decisions only the user can make, each with a recommendation
+user confirms or corrects
+  → write or update intent.md, record the confirmation date and the user's words
+  → start work
+```
+
+- The briefing is the short form of `intent.md`, not a second document.
+- Silence is not confirmation. Confirmation of one item does not confirm the others; keep unanswered items under open questions.
+- Work that does not depend on an open question may start once the rest is confirmed. Name what stays blocked.
+- When the user changes direction mid-task, brief the difference and update the same `intent.md`.
+- Skip the file for a question, a lookup, or a trivial edit whose instruction leaves no choice open. One sentence of understanding is enough there.
 
 ## Operating rules
 
@@ -48,7 +70,7 @@ Stop when the remaining unknowns no longer change scope, interface, state owners
 
 ## `intent.md` shape
 
-Use the user or team language for the headings and body. A practical shape is:
+Use the user or team language for the headings and body. Start with a `status` line: `draft` until the user confirms, then `confirmed` with the date and the user's words. A practical shape is:
 
 - 목적 — observable problem and desired outcome.
 - 범위 — included, excluded, and explicitly deferred.

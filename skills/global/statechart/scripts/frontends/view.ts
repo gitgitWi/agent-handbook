@@ -19,9 +19,17 @@ export const json = (v: Value): Json => {
       j = members;
     } else {
       const fields: [string, Json][] = [];
+      const seen = new Set<string>();
       for (let i = 0; i < v.keys.length; i++) {
         const k = json(v.keys[i]);
-        fields.push([typeof k === "object" ? JSON.stringify(k) : String(k), json(v.values[i])]);
+        const key = typeof k === "object" ? JSON.stringify(k) : String(k);
+        if (seen.has(key)) {
+          throw new Error(
+            `Function projection key collision: distinct TLA+ keys both map to ${JSON.stringify(key)}.`,
+          );
+        }
+        seen.add(key);
+        fields.push([key, json(v.values[i])]);
       }
       j = Object.fromEntries(fields);
     }
