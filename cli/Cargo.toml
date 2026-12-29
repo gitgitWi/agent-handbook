@@ -1,0 +1,43 @@
+[package]
+name = "agent-playbook-cli"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "ap: unified CLI for the agent handbook (doc lint, commit check, test inventory, Mermaid and TLA+ checks, skill linking)"
+license = "MIT"
+repository = "https://github.com/gitgitWi/agent-handbook"
+publish = false
+
+[lib]
+name = "ap"
+path = "src/lib.rs"
+
+[[bin]]
+name = "ap"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+rayon = "1"
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+walkdir = "2"
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+dbg_macro = "deny"
+todo = "deny"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

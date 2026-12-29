@@ -46,6 +46,8 @@ Every commit message is at most five lines, excluding trailers:
 - No pasted logs or command output.
 - Trailers such as `Co-Authored-By` and `Refs` do not count.
 
+Check a branch with `ap commit-check <base>` or one message with `ap commit-check --msg <file>`. Exit 1 means a violation; merge, `fixup!`, `squash!`, and `amend!` commits are skipped.
+
 Example:
 
 ```text

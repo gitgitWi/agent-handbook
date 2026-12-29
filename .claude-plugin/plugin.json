@@ -1,16 +1,23 @@
 {
   "name": "handbook",
-  "version": "1.0.0",
-  "description": "Global workflow skills for writing, planning, testing, review, and formal verification. Stack-specific local skills are linked per repository with handbook-link use.",
-  "skills": [
-    "./skills/global/write-for-human/SKILL.md",
-    "./skills/global/settle-spec/SKILL.md",
-    "./skills/global/planner/SKILL.md",
-    "./skills/global/test-writer/SKILL.md",
-    "./skills/global/pr-writer/SKILL.md",
-    "./skills/global/spec-verify/SKILL.md",
-    "./skills/global/statechart/SKILL.md",
-    "./skills/global/code-review-brief/SKILL.md",
-    "./skills/global/review-triage/SKILL.md"
-  ]
+  "version": "1.1.0",
+  "description": "Global workflow skills for writing, planning, testing, review, and formal verification, plus the ap CLI bootstrap. Stack-specific local skills are linked per repository with ap link use.",
+  "author": { "name": "gitgitWi" },
+  "homepage": "https://github.com/gitgitWi/agent-handbook",
+  "repository": "https://github.com/gitgitWi/agent-handbook",
+  "license": "MIT",
+  "keywords": ["agents", "skills", "workflow", "formal-verification"],
+  "skills": ["./skills/global/"],
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/ensure-ap.sh\""
+          }
+        ]
+      }
+    ]
+  }
 }

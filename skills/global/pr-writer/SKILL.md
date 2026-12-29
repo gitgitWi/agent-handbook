@@ -79,7 +79,7 @@ Screenshot comparison is the only allowed wide-table exception: columns `화면 
 
 ## Diagrams
 
-Every Mermaid block must render before submission. Use `mermaid-check` where available. Do not add a diagram that only restates linear prose. Rules and validation: [guides/mermaid.md](../../../guides/mermaid.md).
+Every Mermaid block must render before submission. Use `ap mermaid-check` where available. Do not add a diagram that only restates linear prose. Rules and validation: [guides/mermaid.md](../../../guides/mermaid.md).
 
 ## Bullet lists, not tables
 

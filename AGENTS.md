@@ -28,7 +28,7 @@ Canonical global bodies live in `skills/global/<name>`. Repo-local `.agents/skil
 - [code-review-brief](./skills/global/code-review-brief/SKILL.md) — prepare independent review material.
 - [review-triage](./skills/global/review-triage/SKILL.md) — classify PR feedback and turn it into approved fixes.
 
-Local stack contracts live in `skills/local/` and are linked per project with `scripts/handbook-link use`:
+Local stack contracts live in `skills/local/` and are linked per project with `ap link use <skill> --dir <repo>`:
 
 - `dev-ts`
 - `dev-react-web`
@@ -47,20 +47,21 @@ Local stack contracts live in `skills/local/` and are linked per project with `s
 - [orchestration/protocol/](./orchestration/protocol/) — messaging, reporting, stop-overthinking.
 - [orchestration/harness/](./orchestration/harness/) — harness adapter shape and examples.
 
-## Tools
+## The ap CLI
 
-Executables in `tools/`:
+`ap` (agent-playbook) is the Rust CLI in `cli/`. Build it with `cargo build --release --manifest-path cli/Cargo.toml`; the Claude plugin installs it through the `SessionStart` hook `scripts/ensure-ap.sh`. Read `ap <subcommand> --help` for flags.
 
-- `mermaid-check`
-- `md-table-to-list`
-- `commit-check`
-- `test-inventory`
-- `spec-verify`
-- `doc-lint`
+- `ap doc-lint` — tables, minor model pins, legacy duplicates, leak regex.
+- `ap table-to-list` — Markdown tables with 2+ columns to nested lists.
+- `ap commit-check` — Conventional Commit contract for a branch or one message.
+- `ap test-inventory` — tests at a git ref for TS/JS, Python, Kotlin/Java, and Rust.
+- `ap mermaid-check` — parallel Mermaid render check.
+- `ap spec-verify` — TLC (tla-ts default, `--engine jvm` optional) and Lean against `expected.json`.
+- `ap link` — `global`, `use`, `doctor`: install global skills and `ap`, link local stack contracts into a project, remove handbook-managed links, diagnose broken symlinks.
 
-Link installer:
+Exit codes: 0 success, 1 findings, 2 bad usage, 3 missing tool.
 
-- `scripts/handbook-link` — install global skills and tools, link local stack contracts into a project, remove handbook-managed links, diagnose broken symlinks.
+Before committing changes under `cli/`, run `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, and `cargo test --workspace` with `--manifest-path cli/Cargo.toml` — [skills/local/dev-rust/SKILL.md](./skills/local/dev-rust/SKILL.md).
 
 ## Imperatives
 
