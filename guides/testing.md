@@ -20,7 +20,7 @@ Turn each of these into a runnable check:
 - Regression: a test that failed before the fix.
 - Spec line: a test written before implementation (see the last section).
 - Architecture or boundary rule: a lint rule (Steiger, `eslint-plugin-boundaries`) or an architecture test.
-- Stateful protocol or UI state machine: a model check with `tla-ts` (`tools/spec-verify --engine tla-ts`) or `react-tla` when formal verification applies — [spec-verify](../skills/global/spec-verify/SKILL.md).
+- Stateful protocol or UI state machine: a model check with `tla-ts` (`ap spec-verify`, default engine) or `react-tla` when formal verification applies — [spec-verify](../skills/global/spec-verify/SKILL.md).
 
 A doc or comment keeps only the reason a rule exists and what no tool can check.
 

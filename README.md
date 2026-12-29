@@ -1,6 +1,6 @@
 # agent-handbook
 
-Portable handbook for working with coding agents: standing guides, invokable skills, stack-specific local contracts, orchestration roles, and small zero-coupling tools. It is a public core distilled from real use, not a mirror of a workplace repository.
+Portable handbook for working with coding agents: standing guides, invokable skills, stack-specific local contracts, orchestration roles, and one zero-coupling CLI (`ap`). It is a public core distilled from real use, not a mirror of a workplace repository.
 
 ## Three-layer architecture
 
@@ -8,7 +8,7 @@ Portable handbook for working with coding agents: standing guides, invokable ski
 - **Skills** — invokable workflows in `skills/`:
   - `skills/global/` for workflow skills useful across repositories.
   - `skills/local/` for stack-specific contracts copied or linked into a project only when that stack is present.
-- **Operations** — `orchestration/` for portable multi-agent roles and harness separation, plus `tools/` for small executable contracts that do not depend on a private control plane.
+- **Operations** — `orchestration/` for portable multi-agent roles and harness separation, plus the `ap` CLI in `cli/` for executable contracts that do not depend on a private control plane.
 
 ## End-to-end pipeline
 
@@ -37,60 +37,87 @@ Visual references:
 
 ## Install
 
-### 1. Canonical clone and local links
+`ap` (agent-playbook) is the handbook CLI binary. It is a Rust crate in `cli/` and needs a Rust toolchain (`cargo`) to build. The repository keeps its current name; `ap` is only the binary name.
 
-Clone the public core:
+### 1. Claude Code plugin
+
+```text
+/plugin marketplace add gitgitWi/agent-handbook
+/plugin install handbook@agent-handbook
+```
+
+What this installs:
+
+- The nine global workflow skills from `skills/global/`. Stack-specific `skills/local/*` never load into global context.
+- A `SessionStart` hook that runs `scripts/ensure-ap.sh`.
+
+What `scripts/ensure-ap.sh` does on each session start:
+
+- Fast path: when the `version` in `cli/Cargo.toml` matches `${XDG_DATA_HOME:-$HOME/.local/share}/agent-playbook/ap.version` and an `ap` binary exists, it exits silently.
+- Otherwise it runs `cargo install --path <plugin>/cli --root "$HOME/.local" --locked` and writes the version stamp.
+- It records the plugin root in `agent-playbook/ap.root`, so `ap link use` finds `skills/local/` without a clone.
+- When `cargo` is missing or the build fails, it prints one warning line with the manual command and exits 0. It never blocks a session.
+
+The bootstrap is a `SessionStart` hook, not an npm `postinstall` script, because Claude Code installs plugins with `--ignore-scripts`, so package lifecycle scripts never run.
+
+Add stack contracts per project after the plugin install:
+
+```bash
+ap link use dev-react-web --dir /path/to/project
+```
+
+### 2. Canonical clone and local links
+
+Use this path for other harnesses (Codex, Cursor, Devin, Antigravity), or when you want to edit the handbook.
 
 ```bash
 git clone https://github.com/gitgitWi/agent-handbook.git ~/Codes/personal/agent-handbook
 cd ~/Codes/personal/agent-handbook
+cargo build --release --manifest-path cli/Cargo.toml
+./cli/target/release/ap link global
 ```
 
-Link global skills and tools into your own harness directories:
+`ap link global` links:
 
-```bash
-./scripts/handbook-link global
-```
-
-This links:
-
-- `skills/global/*` into `$HOME/.agents/skills/` and `$HOME/.claude/skills/`, plus other requested or existing harness skill directories.
-- `tools/*` and `scripts/handbook-link` into `$HOME/.local/bin/`.
+- `skills/global/*` into `$HOME/.agents/skills/` and `$HOME/.claude/skills/`, plus other requested (`--harnesses codex,cursor,devin,antigravity`) or existing harness skill directories.
+- The running `ap` binary into `$HOME/.local/bin/ap`. A later `cargo build --release` updates it in place.
 - `$HOME/.agent-handbook` to the canonical clone.
 
+It also removes broken `$HOME/.local/bin` links left by the retired `tools/*` scripts. Use `--dry-run` to preview. A real file or directory in the way is skipped with a warning; `--force` backs it up and replaces it.
+
 If `$HOME/.agent-handbook-private/skills/global/` exists, those private global skills overlay the public set using the same no-data-loss safety rules.
+
+`ap link` finds the handbook root in this order: `--root`, `$AGENT_PLAYBOOK_ROOT`, the clone that holds the running binary (`<clone>/cli/target/...`), `$HOME/.agent-handbook`, the plugin root recorded by `scripts/ensure-ap.sh`, then the current directory.
 
 Use a stack contract inside one project:
 
 ```bash
-handbook-link use dev-react-web --dir /path/to/project
+ap link use dev-react-web --dir /path/to/project
 ```
 
 That command:
 
 - Resolves transitive `extends:` frontmatter, so `dev-react-web` also links `dev-ts`.
 - Links into both `.claude/skills/` and `.agents/skills/` inside the project.
-- Adds shared `info/exclude` patterns for those local links, so personal harness wiring does not pollute team pull requests.
+- Adds shared `info/exclude` patterns for those local links, so personal harness wiring does not pollute team pull requests. `--no-exclude` skips this.
 - Refuses to overwrite git-tracked paths or real directories.
 
 Remove only handbook-managed links:
 
 ```bash
-handbook-link use dev-react-web --dir /path/to/project --remove
+ap link use dev-react-web --dir /path/to/project --remove
 ```
 
 Inspect link health:
 
 ```bash
-handbook-link doctor
-handbook-link doctor --dir /path/to/project
+ap link doctor
+ap link doctor --dir /path/to/project
 ```
 
-### 2. Claude plugin marketplace
+Do not add this handbook to a project as a `git submodule`. Agent skills and `ap` resolve from one canonical location per machine; a submodule pins a separate stale copy in each repository and needs its own build per checkout.
 
-`.claude-plugin/` describes this repository as a Claude plugin marketplace containing global workflow skills only. Stack-specific `skills/local/*` are intentionally not plugin-global; install those per repository with `handbook-link use <dev-stack>`.
-
-Do not double-activate the same global skills through both the plugin marketplace and local symlinks unless you deliberately want duplicate skill surfaces. Pick one activation path per harness.
+Do not double-activate the same global skills through both the plugin and `ap link global` unless you deliberately want duplicate skill surfaces. Pick one activation path per harness.
 
 ### 3. Context-budget control
 
@@ -145,7 +172,7 @@ Local stack skills:
 - `testing` — enforcement hierarchy, behavior-first tests, stand-ins, e2e cadence, cleanup.
 - `multi-agent-workflow` — lanes, ownership, independent verification, capability tiers.
 
-## Orchestration and tools
+## Orchestration and the ap CLI
 
 `orchestration/` contains:
 
@@ -154,16 +181,25 @@ Local stack skills:
 - Harness adapter examples for Paseo-like and Herdr-like runtimes.
 - An example abstract-tier model roster.
 
-`tools/` contains six executable utilities:
+`ap` subcommands (run `ap <subcommand> --help` for flags and exit codes):
 
-- `mermaid-check`
-- `md-table-to-list`
-- `commit-check`
-- `test-inventory`
-- `spec-verify`
-- `doc-lint`
+- `ap doc-lint` — Markdown tables with 2+ columns, minor model version pins, legacy duplicate-language references, and a custom `--leak-regex`. Scans files in parallel.
+- `ap table-to-list` — rewrite Markdown tables with 2+ columns as nested bullet lists.
+- `ap commit-check` — Conventional Commit contract for `<base>..HEAD` or one `--msg` file.
+- `ap test-inventory` — every test at a git ref for TS/JS, Python, Kotlin/Java, and Rust, read with `git show`.
+- `ap mermaid-check` — render Mermaid blocks in parallel with the official Mermaid CLI.
+- `ap spec-verify` — TLC configurations (tla-ts by default, JVM TLC optional) and Lean builds against `expected.json`.
+- `ap link` — `global`, `use`, and `doctor` for skill links without modifying team-tracked project files.
 
-`scripts/handbook-link` installs and removes handbook links without modifying team-tracked project files.
+Exit codes are shared: 0 success, 1 findings, 2 bad usage, 3 missing tool (`spec-verify`).
+
+Rust gates for `cli/`:
+
+```bash
+cargo fmt --manifest-path cli/Cargo.toml --check
+cargo clippy --manifest-path cli/Cargo.toml --workspace --all-targets -- -D warnings
+cargo test --manifest-path cli/Cargo.toml --workspace
+```
 
 ## License
 

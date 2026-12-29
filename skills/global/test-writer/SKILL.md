@@ -23,7 +23,7 @@ Type system → linter/formatter → executable test → doc. When asked to docu
 - Behavioral invariant or spec line: unit, integration, or e2e test.
 - Regression: a test that fails on the pre-fix code.
 - Architecture or boundary rule: lint rule or architecture test.
-- Stateful protocol or UI state machine: `tla-ts` (`tools/spec-verify --engine tla-ts`) or `react-tla` model check when formal verification applies, through [spec-verify](../spec-verify/SKILL.md).
+- Stateful protocol or UI state machine: `tla-ts` (`ap spec-verify`, default engine) or `react-tla` model check when formal verification applies, through [spec-verify](../spec-verify/SKILL.md).
 
 Do not add a code comment or doc paragraph that restates what a passing check already proves.
 

@@ -45,7 +45,7 @@ write(doc)
 
 Concrete gates before hand-off:
 
-- Every Mermaid block renders. Use `mermaid-check` where available.
+- Every Mermaid block renders. Use `ap mermaid-check` where available.
 - Every decision has recommendation and at least one alternative or an explicit reason there is none.
 - Every measurement names source and date.
 - Every table-shaped section has been rewritten as bullets unless it is the PR screenshot exception.

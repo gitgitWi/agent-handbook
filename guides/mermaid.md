@@ -68,11 +68,14 @@ Mark blocked and surviving paths with `✅` or `❌` when the distinction carrie
 
 Validate by rendering every block before hand-off. Syntax parsing is not enough.
 
-Preferred command when the project provides it:
+Preferred command when the handbook `ap` CLI is installed:
 
 ```bash
-mermaid-check <file.md>
+ap mermaid-check <file.md> [...]
+ap mermaid-check --pr <owner/repo> <N>
 ```
+
+It renders blocks in parallel (`--jobs`, default 4) with `mmdc`, or `npx @mermaid-js/mermaid-cli` when `mmdc` is absent, and passes only when each block produces a non-empty SVG within 180 seconds.
 
 Fallback with the official CLI in real headless Chrome:
 
