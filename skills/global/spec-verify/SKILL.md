@@ -72,7 +72,7 @@ Do not let reviewer B rely on A's summary. B reads the actual design, code, mode
 
 ## Model checkers
 
-- [tla-ts](https://github.com/aidenybai/tla-ts): JavaScript/TypeScript TLA+ checker without a JVM; default engine of `ap spec-verify`. It runs `$TLA_TS`, else `tla` on `PATH`, else `npx -y tla`, and exits 3 when none is available.
+- [tla-ts](https://github.com/aidenybai/tla-ts): JavaScript/TypeScript TLA+ checker without a JVM; default engine of `ap spec-verify`. It runs `$TLA_TS`, else `tla` on `PATH`, else `npx -y tla@0.0.35`, and exits 3 when none is available.
 - JVM TLC: run `ap spec-verify --engine jvm` with `TLA2TOOLS` and `JAVA`, or mise-pinned `tla2tools@1.7.4` and `java@temurin-25`.
 - [react-tla](https://github.com/kitten/react-tla): TLA+-style model checking for React and TypeScript UI state logic.
 

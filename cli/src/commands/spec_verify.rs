@@ -19,7 +19,9 @@ use crate::util::{self, TempDir, clip, literal_regex};
 const TLC_FLAGS: [&str; 7] = ["-tool", "-workers", "1", "-fp", "0", "-lncheck", "final"];
 const TLC_TOOL: &str = "http:tla2tools[url=https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar,checksum=sha256:936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88]@1.7.4";
 const JAVA_TOOL: &str = "java@temurin-25";
-const TLA_TS_PACKAGE: &str = "tla";
+/// Pinned so `expected.json` baselines do not shift with an unannounced checker release.
+const TLA_TS_PACKAGE: &str = "tla@0.0.35";
+const NPX_WARM_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(300);
 
 static COUNTS: LazyLock<Regex> =
     LazyLock::new(|| literal_regex(r"(\d+) states generated, (\d+) distinct states found"));
@@ -28,7 +30,7 @@ static INVARIANT: LazyLock<Regex> = LazyLock::new(|| literal_regex(r"Invariant (
 /// Discovery: if <root>/specs/tla or <root>/specs/lean exists, <root> is one project.
 /// Otherwise <root>/projects/*/specs/{tla,lean} is scanned.
 ///
-/// Engines: tla-ts (default) runs $TLA_TS, else `tla` on PATH, else `npx -y tla`.
+/// Engines: tla-ts (default) runs $TLA_TS, else `tla` on PATH, else `npx -y tla@0.0.35`.
 /// jvm runs $TLA2TOOLS with $JAVA (or java), else mise-pinned tla2tools@1.7.4 and
 /// java@temurin-25.
 ///
@@ -247,6 +249,9 @@ pub fn run(args: &Args) -> anyhow::Result<u8> {
     let results: Vec<Outcome> = match &runner {
         None => Vec::new(),
         Some(runner) => pool.install(|| {
+            if jobs.len() > 1 && args.jobs > 1 {
+                util::warm_npx(&runner.prefix, NPX_WARM_TIMEOUT);
+            }
             jobs.par_iter()
                 .map(|(d, cfg)| run_cfg(runner, &d.spec.dir, cfg))
                 .collect()
@@ -571,7 +576,7 @@ fn write_expected(
         .into_iter()
         .filter(|(k, _)| present.contains(k.as_str()))
         .collect();
-    configs.extend(got);
+    configs.extend(got.into_iter().filter(|(_, o)| o.outcome != Kind::Error));
     let flags = TLC_FLAGS.join(" ");
     let doc = ExpectedOut {
         flags: format!("{flags} (no -deadlock)"),
@@ -847,9 +852,15 @@ mod tests {
         let mut got = BTreeMap::new();
         got.insert("New.cfg".to_owned(), pass(3));
         let cfgs = vec!["Keep.cfg".to_owned(), "New.cfg".to_owned()];
+        got.insert("Keep.cfg".to_owned(), error_outcome("crashed".into()));
         write_expected(tmp.path(), want, got, &cfgs, Engine::TlaTs).unwrap();
         let read = read_expected(tmp.path()).unwrap();
         assert_eq!(read.keys().collect::<Vec<_>>(), vec!["Keep.cfg", "New.cfg"]);
+        assert_eq!(
+            read["Keep.cfg"],
+            pass(2),
+            "an ERROR run keeps the previous baseline"
+        );
         let text = fs::read_to_string(tmp.path().join("expected.json")).unwrap();
         assert!(text.starts_with("{\n \"flags\": \"-tool -workers 1 -fp 0 -lncheck final (no -deadlock)\",\n \"engine\": \"tla-ts\","));
         assert!(text.ends_with("}\n"));

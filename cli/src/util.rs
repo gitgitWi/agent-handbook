@@ -1,5 +1,5 @@
 use std::env;
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -142,6 +142,26 @@ fn kill_tree(child: &mut Child) {
     let _ = child.kill();
 }
 
+/// Run an `npx -y <package>` command prefix once with `--version`, so parallel jobs share a
+/// warm npm cache instead of racing to install the same package. No-op for other programs.
+pub(crate) fn warm_npx(prefix: &[OsString], timeout: Duration) {
+    let Some((program, rest)) = prefix.split_first() else {
+        return;
+    };
+    if Path::new(program).file_name() != Some(OsStr::new("npx")) {
+        return;
+    }
+    let mut cmd = Command::new(program);
+    cmd.args(rest)
+        .arg("--version")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    if let Ok(mut child) = own_process_group(&mut cmd).spawn() {
+        let _ = wait_with_timeout(&mut child, timeout);
+    }
+}
+
 /// UTC timestamp as `YYYYmmddHHMMSS`, used for backup suffixes.
 pub(crate) fn utc_stamp(now: SystemTime) -> String {
     let secs = now.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
@@ -207,6 +227,33 @@ mod tests {
     fn which_finds_sh_and_rejects_missing() {
         assert!(which("sh").is_some());
         assert!(which("definitely-not-a-real-binary-ap").is_none());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn warm_npx_runs_only_for_npx() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = TempDir::new("ap-warm").unwrap();
+        let log = dir.path().join("log");
+        let body = format!("#!/bin/sh\necho \"$0 $*\" >> '{}'\n", log.display());
+        for name in ["npx", "mmdc"] {
+            let path = dir.path().join(name);
+            fs::write(&path, &body).unwrap();
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let npx = vec![
+            dir.path().join("npx").into_os_string(),
+            "-y".into(),
+            "pkg@1".into(),
+        ];
+        warm_npx(&npx, Duration::from_secs(5));
+        warm_npx(
+            &[dir.path().join("mmdc").into_os_string()],
+            Duration::from_secs(5),
+        );
+        let logged = fs::read_to_string(&log).unwrap();
+        assert_eq!(logged.lines().count(), 1);
+        assert!(logged.trim_end().ends_with("npx -y pkg@1 --version"));
     }
 
     #[cfg(unix)]

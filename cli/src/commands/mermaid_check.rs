@@ -23,6 +23,8 @@ const MERMAID_CLI_PACKAGE: &str = "@mermaid-js/mermaid-cli@latest";
 
 /// Passing means the renderer exited 0 and wrote a non-empty SVG. Uses `mmdc` from PATH,
 /// else `npx -y @mermaid-js/mermaid-cli@latest`. Each block has a 180 s timeout.
+/// Renderers run in their own process group so a timeout stops the whole tree;
+/// after Ctrl-C, stop leftover renderer processes yourself.
 ///
 /// Exit: 0 = all rendered, 1 = render failure, 2 = bad usage, missing input, or missing tool.
 #[derive(Debug, clap::Args)]
@@ -104,6 +106,9 @@ pub fn run(args: &Args) -> anyhow::Result<u8> {
     let pool = rayon::ThreadPoolBuilder::new()
         .num_threads(usize::from(args.jobs))
         .build()?;
+    if blocks.len() > 1 && args.jobs > 1 {
+        util::warm_npx(&renderer, RENDER_TIMEOUT);
+    }
     let results: Vec<Render> = pool.install(|| {
         blocks
             .par_iter()
