@@ -1,68 +1,164 @@
 # agent-handbook
 
-Personal handbook for how I work with coding agents: **skills** (invokable workflows) and **guides** (standing rules). Not a mirror of popular skill packs — practices abstracted from real use, adapted to fit how I work, and published so others can see the method.
+Portable handbook for working with coding agents: standing guides, invokable skills, stack-specific local contracts, orchestration roles, and small zero-coupling tools. It is a public core distilled from real use, not a mirror of a workplace repository.
 
-Companion (non-public): [agent-handbook-private](https://github.com/gitgitWi/agent-handbook-private).
+## Three-layer architecture
 
-## Pipeline
+- **Guides** — durable portable rules in `guides/`: writing, Mermaid, prompting, commits, formatting, React style, frontend architecture, testing, and multi-agent workflow.
+- **Skills** — invokable workflows in `skills/`:
+  - `skills/global/` for workflow skills useful across repositories.
+  - `skills/local/` for stack-specific contracts copied or linked into a project only when that stack is present.
+- **Operations** — `orchestration/` for portable multi-agent roles and harness separation, plus `tools/` for small executable contracts that do not depend on a private control plane.
+
+## End-to-end pipeline
 
 ```text
-settle-spec → planner → develop → verify → code-review-brief → review-triage → PR
-                         ▲             │
-                         └──── rework ─┘
+settle-spec
+  → planner
+    → spec-verify six-step loop when stateful rules require it
+  → develop
+  → verify
+  → review
+  → pr-writer / code-review-brief / review-triage
+```
+
+Formal verification is not decorative. When triggered, the loop is:
+
+```text
+design document → fresh-context design review → Human Review 1
+→ TLA+/TLC + non-vacuity + Lean proof obligations + replay mapping
+→ fresh-context model review → Human Review 2
 ```
 
 ## Install
 
-Clone:
+### 1. Canonical clone and local links
+
+Clone the public core:
 
 ```bash
 git clone https://github.com/gitgitWi/agent-handbook.git ~/Codes/personal/agent-handbook
+cd ~/Codes/personal/agent-handbook
 ```
 
-In this repository:
+Link global skills and tools into your own harness directories:
 
-- Canonical skill bodies: `skills/global/<name>/`
-- Codex and agents path: `.agents/skills/<name>` symlinked to `../../skills/global/<name>`
-- Claude Code path: `.claude/skills/<name>` symlinked to `../../skills/global/<name>`
+```bash
+./scripts/handbook-link global
+```
 
-For other projects, symlink or copy the needed `skills/global/*` entries into the harness-specific skill directory. Guides are ordinary Markdown — link them from `AGENTS.md` or `CLAUDE.md`, or read by path. Upstream prompting mirrors live in [references/prompting/](./references/prompting/README.md).
+This links:
 
-After clone, install format hooks once: [guides/formatting.md](./guides/formatting.md).
+- `skills/global/*` into `$HOME/.agents/skills/` and `$HOME/.claude/skills/`, plus other requested or existing harness skill directories.
+- `tools/*` and `scripts/handbook-link` into `$HOME/.local/bin/`.
+- `$HOME/.agent-handbook` to the canonical clone.
+
+If `$HOME/.agent-handbook-private/skills/global/` exists, those private global skills overlay the public set using the same no-data-loss safety rules.
+
+Use a stack contract inside one project:
+
+```bash
+handbook-link use dev-react-web --dir /path/to/project
+```
+
+That command:
+
+- Resolves transitive `extends:` frontmatter, so `dev-react-web` also links `dev-ts`.
+- Links into both `.claude/skills/` and `.agents/skills/` inside the project.
+- Adds shared `info/exclude` patterns for those local links, so personal harness wiring does not pollute team pull requests.
+- Refuses to overwrite git-tracked paths or real directories.
+
+Remove only handbook-managed links:
+
+```bash
+handbook-link use dev-react-web --dir /path/to/project --remove
+```
+
+Inspect link health:
+
+```bash
+handbook-link doctor
+handbook-link doctor --dir /path/to/project
+```
+
+### 2. Claude plugin marketplace
+
+`.claude-plugin/` describes this repository as a Claude plugin marketplace containing global workflow skills only. Stack-specific `skills/local/*` are intentionally not plugin-global; install those per repository with `handbook-link use <dev-stack>`.
+
+Do not double-activate the same global skills through both the plugin marketplace and local symlinks unless you deliberately want duplicate skill surfaces. Pick one activation path per harness.
+
+### 3. Context-budget control
+
+Some skills are reference material or manual workflows rather than automatic behavior. Use harness support such as `disable-model-invocation: true` or `skillOverrides` for path-read skills like `statechart` when automatic invocation would waste context or run at the wrong time.
+
+## Star topology
+
+The public `agent-handbook` is the core. It is deliberately small and portable.
+
+Around it:
+
+- `agent-handbook-private` can hold personal private overlays.
+- A workplace overlay can hold company-specific repositories, commands, and decision history.
+- Individual projects can link only the stack skills they need.
+
+This keeps private operational detail out of the public core while letting each project reuse the same contracts.
 
 ## Skills
 
-- [write-for-human](./skills/global/write-for-human/SKILL.md) — document a person will read and act on.
-- [settle-spec](./skills/global/settle-spec/SKILL.md) — lock requirements, decisions, and done-when before planning.
-- [planner](./skills/global/planner/SKILL.md) — turn settled intent into an approved spec and executable plan.
-- [test-writer](./skills/global/test-writer/SKILL.md) — write behavior-first tests at the correct level.
-- [pr-writer](./skills/global/pr-writer/SKILL.md) — write a diagram-first, evidence-backed PR body.
-- [spec-verify](./skills/global/spec-verify/SKILL.md) — formal verification for stateful rules.
-- [statechart](./skills/global/statechart/SKILL.md) — extract and render statecharts.
-- [code-review-brief](./skills/global/code-review-brief/SKILL.md) — prepare independent review material.
-- [review-triage](./skills/global/review-triage/SKILL.md) — turn accumulated review feedback into ordered fixes.
+Global workflow skills:
+
+- `write-for-human` — write a document a person can act on.
+- `settle-spec` — lock intent, decisions, and done-when.
+- `planner` — write approved `spec.md` and executable `plan.md`.
+- `test-writer` — place behavior-first tests at the correct level.
+- `pr-writer` — write a reviewable diagram-first PR body.
+- `spec-verify` — formal verification for stateful rules.
+- `statechart` — extract and render statecharts.
+- `code-review-brief` — prepare independent review material.
+- `review-triage` — turn review feedback into ordered fixes.
+
+Local stack skills:
+
+- `dev-ts`
+- `dev-react-web`
+- `dev-react-native`
+- `dev-go`
+- `dev-kotlin-spring`
+- `dev-python`
+- `dev-container-k8s`
 
 ## Guides
 
-- [writing-style](./guides/writing-style.md) — tone, language, structure, tables, line breaks.
-- [mermaid](./guides/mermaid.md) — diagram types, labels, failure branches, render validation.
-- [prompting](./guides/prompting.md) — prompting principles and executor prompt shape.
-- [react-code-style](./guides/react-code-style.md) — portable React and TypeScript rules.
-- [commit-conventions](./guides/commit-conventions.md) — atomic Conventional Commits and delivery.
-- [formatting](./guides/formatting.md) — prek and oxfmt formatting.
-- [frontend-architecture](./guides/frontend-architecture.md) — frontend structure, bundles, and StyleX discipline.
-- [testing](./guides/testing.md) — test levels, stand-ins, e2e cadence, cleanup.
-- [multi-agent-workflow](./guides/multi-agent-workflow.md) — multi-agent pipeline, lanes, isolation, and verification.
+- `writing-style` — tone, language, structure, tables, line breaks.
+- `mermaid` — diagram choice, sequence failure branches, colors, render validation.
+- `prompting` — model-family prompting principles and executor prompt shape.
+- `react-code-style` — portable React and TypeScript rules.
+- `commit-conventions` — atomic Conventional Commits and delivery hygiene.
+- `formatting` — oxfmt and prek formatting.
+- `frontend-architecture` — feature structure, bundles, dynamic loading, StyleX discipline.
+- `testing` — behavior-first tests, stand-ins, e2e cadence, cleanup.
+- `multi-agent-workflow` — lanes, ownership, independent verification, capability tiers.
 
-Router for agents in this repo: [AGENTS.md](./AGENTS.md).
+## Orchestration and tools
+
+`orchestration/` contains:
+
+- Portable role contracts for leader, planner, developer, reviewer, foreman, and modeler.
+- Messaging, reporting, and practical-judgment protocol.
+- Harness adapter examples for Paseo-like and Herdr-like runtimes.
+- An example abstract-tier model roster.
+
+`tools/` contains six executable utilities:
+
+- `mermaid-check`
+- `md-table-to-list`
+- `commit-check`
+- `test-inventory`
+- `spec-verify`
+- `doc-lint`
+
+`scripts/handbook-link` installs and removes handbook links without modifying team-tracked project files.
 
 ## License
 
 [MIT](./LICENSE)
-
-## References (high level)
-
-- [humanlayer show-me](https://raw.githubusercontent.com/humanlayer/skills/refs/heads/main/plugins/show-me/skills/show-me/SKILL.md) — influenced `write-for-human` views.
-- [mattpocock grilling](https://raw.githubusercontent.com/mattpocock/skills/refs/heads/main/skills/productivity/grilling/SKILL.md) and [to-spec](https://github.com/mattpocock/skills) — influenced `settle-spec`.
-- [obra/superpowers](https://github.com/obra/superpowers) brainstorming — influenced `settle-spec`.
-- Anthropic Claude prompting docs — source material for `guides/prompting.md` mirrors.
