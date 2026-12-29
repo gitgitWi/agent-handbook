@@ -53,10 +53,10 @@ What this installs:
 
 What `scripts/ensure-ap.sh` does on each session start:
 
-- Fast path: when the `version` in `cli/Cargo.toml` matches `${XDG_DATA_HOME:-$HOME/.local/share}/agent-playbook/ap.version` and an `ap` binary exists, it exits silently.
-- Otherwise it runs `cargo install --path <plugin>/cli --root "$HOME/.local" --locked` and writes the version stamp.
+- Fast path: when `${XDG_DATA_HOME:-$HOME/.local/share}/agent-playbook/ap.version` matches the `cli/Cargo.toml` version plus the plugin root, and `$HOME/.local/bin/ap` exists, it exits silently. The plugin root carries the plugin version, so each plugin update reinstalls once.
+- Otherwise it runs `cargo install --path <plugin>/cli --root "$HOME/.local" --locked --force` with `--target-dir` under `${CLAUDE_PLUGIN_DATA}` (or the data directory above), so build output stays out of the plugin cache and later builds are incremental.
 - It records the plugin root in `agent-playbook/ap.root`, so `ap link use` finds `skills/local/` without a clone.
-- When `cargo` is missing or the build fails, it prints one warning line with the manual command and exits 0. It never blocks a session.
+- When `cargo` is missing or the build fails, it shows one `systemMessage` notice with the manual command and exits 0. It never blocks a session.
 
 The bootstrap is a `SessionStart` hook, not an npm `postinstall` script, because Claude Code installs plugins with `--ignore-scripts`, so package lifecycle scripts never run.
 
@@ -65,6 +65,8 @@ Add stack contracts per project after the plugin install:
 ```bash
 ap link use dev-react-web --dir /path/to/project
 ```
+
+The plugin cache directory changes on each plugin update, so links made from it break after an update. Run `ap link doctor`, then repeat the `ap link use` command. `ap link global` from a plugin root does not create `$HOME/.agent-handbook` and skips `$HOME/.claude/skills`, because the plugin already provides those skills.
 
 ### 2. Canonical clone and local links
 
@@ -87,7 +89,7 @@ It also removes broken `$HOME/.local/bin` links left by the retired `tools/*` sc
 
 If `$HOME/.agent-handbook-private/skills/global/` exists, those private global skills overlay the public set using the same no-data-loss safety rules.
 
-`ap link` finds the handbook root in this order: `--root`, `$AGENT_PLAYBOOK_ROOT`, the clone that holds the running binary (`<clone>/cli/target/...`), `$HOME/.agent-handbook`, the plugin root recorded by `scripts/ensure-ap.sh`, then the current directory.
+`ap link` finds the handbook root in this order: `--root`, `$AGENT_PLAYBOOK_ROOT`, the clone that holds the running binary (`<clone>/cli/target/...`), `$HOME/.agent-handbook` (ignored when it points into a plugin cache), the plugin root recorded by `scripts/ensure-ap.sh`, then the current directory.
 
 Use a stack contract inside one project:
 
@@ -117,7 +119,7 @@ ap link doctor --dir /path/to/project
 
 Do not add this handbook to a project as a `git submodule`. Agent skills and `ap` resolve from one canonical location per machine; a submodule pins a separate stale copy in each repository and needs its own build per checkout.
 
-Do not double-activate the same global skills through both the plugin and `ap link global` unless you deliberately want duplicate skill surfaces. Pick one activation path per harness.
+Do not double-activate the same global skills through both the plugin and `ap link global` unless you deliberately want duplicate skill surfaces. Pick one activation path per harness; `ap link global --no-claude` links the other harnesses only.
 
 ### 3. Context-budget control
 
