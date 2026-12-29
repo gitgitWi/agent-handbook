@@ -82,3 +82,15 @@ fn usage_and_git_errors_exit_2() {
     assert_eq!(r.code, 2);
     assert!(!r.stderr.is_empty());
 }
+
+#[test]
+fn base_starting_with_dash_is_rejected() {
+    let tmp = repo_with_base();
+    let target = tmp.path().join("leak");
+    let r = run(ap(tmp.path())
+        .args(["commit-check", "--"])
+        .arg(format!("--output={}", target.display())));
+    assert_eq!(r.code, 2);
+    assert!(r.stderr.contains("must not start with '-'"));
+    assert!(!target.exists());
+}

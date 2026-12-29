@@ -205,7 +205,14 @@ pub fn run(args: &Args) -> anyhow::Result<u8> {
             return Ok(exit::USAGE);
         }
     };
-    let listing = match git(args, &["ls-tree", "-r", "--name-only", &args.git_ref]) {
+    if args.git_ref.starts_with('-') {
+        eprintln!(
+            "usage error: --ref must not start with '-': {}",
+            args.git_ref
+        );
+        return Ok(exit::USAGE);
+    }
+    let listing = match git(args, &["ls-tree", "-r", "-z", "--name-only", &args.git_ref]) {
         Ok(out) => out,
         Err(GitError(msg)) => {
             eprintln!("{msg}");
@@ -213,7 +220,8 @@ pub fn run(args: &Args) -> anyhow::Result<u8> {
         }
     };
     let paths: Vec<&str> = listing
-        .lines()
+        .split('\0')
+        .filter(|p| !p.is_empty())
         .filter(|p| TEST_FILE.is_match(p) || p.ends_with(".rs"))
         .filter(|p| filter.as_ref().is_none_or(|rx| rx.is_match(p)))
         .collect();

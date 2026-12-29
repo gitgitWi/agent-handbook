@@ -57,6 +57,10 @@ pub fn run(args: &Args) -> anyhow::Result<u8> {
     let Some(base) = &args.base else {
         return Ok(exit::USAGE);
     };
+    if base.starts_with('-') {
+        eprintln!("usage error: <base> must not start with '-': {base}");
+        return Ok(exit::USAGE);
+    }
     check_range(base)
 }
 

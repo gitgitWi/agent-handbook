@@ -139,3 +139,35 @@ fn bad_ref_and_usage_exit_2() {
         2
     );
 }
+
+#[test]
+fn non_ascii_paths_are_listed() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path();
+    git_init(repo);
+    write(
+        &repo.join("src/한글.test.ts"),
+        "it('한글 테스트', () => {})\n",
+    );
+    write(&repo.join("src/a.test.ts"), "it('a', () => {})\n");
+    commit_all(repo, "test: unicode");
+    let r = run(ap(repo).args(["test-inventory", ".", "--format", "json"]));
+    assert_eq!(r.code, 0, "{}", r.stderr);
+    let v: Value = serde_json::from_str(&r.stdout).unwrap();
+    let files: Vec<&str> = v["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["file"].as_str().unwrap())
+        .collect();
+    assert_eq!(files, vec!["src/a.test.ts", "src/한글.test.ts"]);
+    assert_eq!(v["tests"][1]["name"], "한글 테스트");
+}
+
+#[test]
+fn ref_starting_with_dash_is_rejected() {
+    let tmp = fixture();
+    let r = run(ap(tmp.path()).args(["test-inventory", ".", "--ref=--output=/tmp/x"]));
+    assert_eq!(r.code, 2);
+    assert!(r.stderr.contains("must not start with '-'"));
+}
