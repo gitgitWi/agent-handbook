@@ -67,6 +67,10 @@ pub struct GlobalArgs {
     /// Extra harnesses to link even when their skills directory does not exist yet.
     #[arg(long, value_enum, value_delimiter = ',')]
     pub harnesses: Vec<Harness>,
+    /// Skip ~/.claude/skills, e.g. when the Claude Code plugin already provides the skills.
+    /// Implied when the root is a Claude Code plugin cache directory.
+    #[arg(long, verbatim_doc_comment)]
+    pub no_claude: bool,
 }
 
 #[derive(Debug, clap::Args)]
@@ -126,6 +130,7 @@ struct Ctx {
     root: PathBuf,
     home: PathBuf,
     private: PathBuf,
+    plugin_dirs: Vec<PathBuf>,
 }
 
 pub fn run(args: &Args) -> anyhow::Result<u8> {
@@ -139,6 +144,7 @@ pub fn run(args: &Args) -> anyhow::Result<u8> {
     if let LinkCommand::Doctor(a) = &args.command {
         return doctor(&home, a);
     }
+    let plugin_dirs = plugin_dirs(&home);
     let sources = RootSources {
         explicit: args.root.clone(),
         env: env::var_os("AGENT_PLAYBOOK_ROOT")
@@ -148,6 +154,7 @@ pub fn run(args: &Args) -> anyhow::Result<u8> {
         home: home.clone(),
         data_dir: data_dir(&home),
         cwd: env::current_dir().ok(),
+        plugin_dirs: plugin_dirs.clone(),
     };
     let root = match resolve_root(&sources) {
         Ok(root) => root,
@@ -160,12 +167,31 @@ pub fn run(args: &Args) -> anyhow::Result<u8> {
         root,
         private: home.join(".agent-handbook-private"),
         home,
+        plugin_dirs,
     };
     match &args.command {
         LinkCommand::Global(a) => global(&ctx, a),
         LinkCommand::Use(a) => use_skills(&ctx, a),
         LinkCommand::Doctor(_) => Ok(exit::OK),
     }
+}
+
+/// Claude Code plugin directories; a root inside them is a versioned cache copy.
+fn plugin_dirs(home: &Path) -> Vec<PathBuf> {
+    let mut dirs = vec![home.join(".claude/plugins")];
+    if let Some(config) = env::var_os("CLAUDE_CONFIG_DIR").filter(|v| !v.is_empty()) {
+        dirs.push(PathBuf::from(config).join("plugins"));
+    }
+    dirs
+}
+
+/// True when `path` resolves inside one of `dirs` (compared after canonicalization).
+pub(crate) fn under_any(path: &Path, dirs: &[PathBuf]) -> bool {
+    let path = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    dirs.iter().any(|d| {
+        let d = fs::canonicalize(d).unwrap_or_else(|_| d.clone());
+        path.starts_with(d)
+    })
 }
 
 fn data_dir(home: &Path) -> PathBuf {
@@ -183,6 +209,7 @@ pub(crate) struct RootSources {
     pub home: PathBuf,
     pub data_dir: PathBuf,
     pub cwd: Option<PathBuf>,
+    pub plugin_dirs: Vec<PathBuf>,
 }
 
 fn is_handbook(dir: &Path) -> bool {
@@ -217,12 +244,10 @@ pub(crate) fn resolve_root(s: &RootSources) -> Result<PathBuf, String> {
         .ok()
         .map(|t| PathBuf::from(t.trim()))
         .filter(|p| !p.as_os_str().is_empty());
-    [
-        exe_root,
-        Some(s.home.join(".agent-handbook")),
-        stamped,
-        s.cwd.clone(),
-    ]
+    // A ~/.agent-handbook that points into a plugin cache goes stale on plugin update;
+    // the fresh plugin root comes from the ap.root stamp instead.
+    let home_clone = Some(s.home.join(".agent-handbook")).filter(|p| !under_any(p, &s.plugin_dirs));
+    [exe_root, home_clone, stamped, s.cwd.clone()]
     .into_iter()
     .flatten()
     .find(|dir| is_handbook(dir))
@@ -306,17 +331,29 @@ fn skill_dirs(base: &Path) -> Vec<PathBuf> {
 
 fn global(ctx: &Ctx, a: &GlobalArgs) -> anyhow::Result<u8> {
     let mut ok = true;
+    let prefix = if a.dry_run { "DRY " } else { "" };
     let handbook = ctx.home.join(".agent-handbook");
-    if !handbook.is_symlink() && same_file(&handbook, &ctx.root) {
-        let prefix = if a.dry_run { "DRY " } else { "" };
+    let plugin_root = under_any(&ctx.root, &ctx.plugin_dirs);
+    if plugin_root {
+        println!(
+            "{prefix}skip {}: root {} is a plugin cache directory that changes on plugin update",
+            handbook.display(),
+            ctx.root.display()
+        );
+    } else if !handbook.is_symlink() && same_file(&handbook, &ctx.root) {
         println!("{prefix}ok root {}", handbook.display());
     } else {
         ok &= link(&ctx.root, &handbook, a.force, a.dry_run)?;
     }
-    let mut targets = vec![
-        ctx.home.join(".agents/skills"),
-        Harness::Claude.skills_dir(&ctx.home),
-    ];
+    let mut targets = vec![ctx.home.join(".agents/skills")];
+    if a.no_claude || plugin_root {
+        println!(
+            "{prefix}skip {}: Claude skills come from the plugin or --no-claude",
+            Harness::Claude.skills_dir(&ctx.home).display()
+        );
+    } else {
+        targets.push(Harness::Claude.skills_dir(&ctx.home));
+    }
     targets.extend(
         Harness::ALL
             .into_iter()
@@ -442,11 +479,11 @@ fn is_handbook_link(ctx: &Ctx, path: &Path) -> bool {
     let Ok(target) = fs::read_link(path) else {
         return false;
     };
-    let real = fs::canonicalize(path).unwrap_or(target);
-    let real = real.to_string_lossy();
-    real.contains(&*ctx.root.to_string_lossy())
-        || real.contains(&*ctx.private.to_string_lossy())
-        || real.contains("agent-handbook")
+    let real = fs::canonicalize(path).unwrap_or_else(|_| target.clone());
+    let private = fs::canonicalize(&ctx.private).unwrap_or_else(|_| ctx.private.clone());
+    [&real, &target]
+        .iter()
+        .any(|p| p.starts_with(&ctx.root) || p.starts_with(&private) || p.starts_with(&ctx.private))
 }
 
 fn use_skills(ctx: &Ctx, a: &UseArgs) -> anyhow::Result<u8> {
@@ -607,6 +644,7 @@ mod tests {
             home: home.to_path_buf(),
             data_dir: home.join("data"),
             cwd: None,
+            plugin_dirs: vec![home.join(".claude/plugins")],
         }
     }
 
@@ -755,5 +793,43 @@ mod tests {
             bin.join("commit-check").is_symlink(),
             "not a handbook tools/ link"
         );
+    }
+
+    #[test]
+    fn home_clone_pointing_into_plugin_cache_is_ignored() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = fs::canonicalize(tmp.path()).unwrap();
+        let cache = home.join(".claude/plugins/cache/agent-handbook/handbook");
+        let old = cache.join("1.0.0");
+        let new = cache.join("1.1.0");
+        handbook(&old);
+        handbook(&new);
+        symlink(&old, &home.join(".agent-handbook")).unwrap();
+        let s = sources(&home);
+        fs::create_dir_all(&s.data_dir).unwrap();
+        fs::write(s.data_dir.join("ap.root"), format!("{}\n", new.display())).unwrap();
+        assert_eq!(resolve_root(&s).unwrap(), new);
+    }
+
+    #[test]
+    fn handbook_link_match_is_path_prefix_not_substring() {
+        let tmp = tempfile::tempdir().unwrap();
+        let base = fs::canonicalize(tmp.path()).unwrap();
+        let root = base.join("handbook");
+        fs::create_dir_all(root.join("skills/local/dev-ts")).unwrap();
+        let foreign = base.join("my-agent-handbook-fork/dev-ts");
+        fs::create_dir_all(&foreign).unwrap();
+        let ctx = Ctx {
+            root: root.clone(),
+            home: base.clone(),
+            private: base.join(".agent-handbook-private"),
+            plugin_dirs: Vec::new(),
+        };
+        symlink(&root.join("skills/local/dev-ts"), &base.join("ours")).unwrap();
+        symlink(&foreign, &base.join("theirs")).unwrap();
+        symlink(&root.join("skills/local/gone"), &base.join("broken-ours")).unwrap();
+        assert!(is_handbook_link(&ctx, &base.join("ours")));
+        assert!(is_handbook_link(&ctx, &base.join("broken-ours")));
+        assert!(!is_handbook_link(&ctx, &base.join("theirs")));
     }
 }

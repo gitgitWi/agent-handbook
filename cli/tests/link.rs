@@ -270,3 +270,31 @@ fn root_resolution_from_env_and_failure() {
         assert_eq!(r.code, 2);
     }
 }
+
+#[test]
+fn global_from_plugin_cache_root_skips_home_clone_and_claude() {
+    let f = fixture();
+    let cached = f
+        .home
+        .join(".claude/plugins/cache/agent-handbook/handbook/1.1.0");
+    fs::create_dir_all(cached.parent().unwrap()).unwrap();
+    fs::rename(&f.root, &cached).unwrap();
+    let r = run(f
+        .ap(&f.home)
+        .args(["link", "global", "--root"])
+        .arg(&cached));
+    assert_eq!(r.code, 0, "{}{}", r.stdout, r.stderr);
+    assert!(!f.home.join(".agent-handbook").exists());
+    assert!(!f.home.join(".claude/skills").exists());
+    assert!(f.home.join(".agents/skills/planner").is_symlink());
+    assert!(r.stdout.contains("is a plugin cache directory"));
+}
+
+#[test]
+fn global_no_claude_skips_claude_skills() {
+    let f = fixture();
+    let r = f.link(&["global", "--no-claude"]);
+    assert_eq!(r.code, 0);
+    assert!(!f.home.join(".claude/skills").exists());
+    assert!(f.home.join(".agents/skills/planner").is_symlink());
+}
