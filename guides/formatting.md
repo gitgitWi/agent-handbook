@@ -28,7 +28,10 @@ Excluded:
 - `references/**` because upstream mirrors must stay verbatim.
 - `skills/global/write-for-human/templates/**` because templates are intentionally fill-in shapes.
 - `skills/global/statechart/scripts/**` because those files are copied byte-identically from upstream.
+- `cli/target/**` because it holds Cargo build output.
 - Dependency and lockfile paths.
+
+Rust code in `cli/` is formatted by `cargo fmt --manifest-path cli/Cargo.toml`, not oxfmt.
 
 ## Markdown and tables
 

@@ -8,5 +8,6 @@
     "references/**",
     "skills/global/write-for-human/templates/**",
     "skills/global/statechart/scripts/**",
+    "cli/target/**",
   ],
 }
