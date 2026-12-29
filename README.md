@@ -30,6 +30,11 @@ design document → fresh-context design review → Human Review 1
 → fresh-context model review → Human Review 2
 ```
 
+Visual references:
+
+- [guides/multi-agent-workflow.md](./guides/multi-agent-workflow.md) — execution flowchart, task lifecycle statechart, and skill/role artifact ERD.
+- [orchestration/README.md](./orchestration/README.md) — role ownership and protocol class diagram.
+
 ## Install
 
 ### 1. Canonical clone and local links

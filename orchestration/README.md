@@ -26,6 +26,78 @@ Lens rules:
 - `reviewer:browser` verifies rendered behavior in a real browser.
 - `reviewer:doc` audits whether documentation matches the current contract.
 
+## Role ownership and outputs
+
+For the end-to-end execution flowchart, task lifecycle statechart, and skill/role artifact ERD, see [guides/multi-agent-workflow.md](../guides/multi-agent-workflow.md).
+
+```mermaid
+classDiagram
+  class Leader {
+    +tier frontier
+    +inputs TASK_DIR, worktree, harness, intent.md
+    +writes VERIFY evidence, dispatch, upward report
+    +boundary no bulk code, no plan authoring, no merge
+  }
+  class Planner {
+    +tier frontier
+    +inputs TASK_DIR, intent.md, user decisions
+    +writes spec.md, plan.md, spec-verify flag
+    +boundary no implementation
+  }
+  class Modeler {
+    +tier frontier or cross-check
+    +inputs TASK_DIR, spec.md, design scope
+    +writes design doc, TLA+, Lean 4, replay, HR cards
+    +boundary no unapproved scope, stops at HR1 and HR2
+  }
+  class Developer {
+    +tier balanced
+    +lenses impl, investigate, spike
+    +inputs TASK_DIR, worktree, slice or brief
+    +writes code, tests, evidence, PR after review
+    +boundary no self-approval, one writer per worktree
+  }
+  class Reviewer {
+    +tier cross-check, frontier, balanced, fast
+    +lenses plan, quality, security, evidence, browser, doc
+    +inputs diff range, spec.md, plan.md, evidence paths
+    +writes JSON verdict, findings, operational limits
+    +boundary read-only, fresh context
+  }
+  class Foreman {
+    +tier frontier
+    +inputs package scope, slices or PRs, leader
+    +writes slice map, conflict check, package report
+    +boundary no final VERIFY, no merge, no scope drift
+  }
+  class MessageEnvelope {
+    +from role and lens
+    +to role or runtime id
+    +kind request, report, decision, fyi
+    +re task and subject
+    +reply_to literal route
+  }
+  class CoordinatorReport {
+    +state merge_ready, blocked, verifying
+    +pr url or none
+    +verify_review artifact paths
+    +flags DEFER, ABSENT, DEGRADED
+  }
+
+  Leader --> Planner : dispatches spec and plan
+  Leader --> Modeler : triggers formal loop
+  Leader --> Developer : assigns slice
+  Leader --> Reviewer : requests fresh lens
+  Leader --> Foreman : delegates package
+  Foreman --> Developer : sequences workers
+  Leader ..> CoordinatorReport : emits terminal state
+  Foreman ..> CoordinatorReport : emits package state
+  Planner ..> MessageEnvelope : replies
+  Modeler ..> MessageEnvelope : replies
+  Developer ..> MessageEnvelope : replies
+  Reviewer ..> MessageEnvelope : replies
+```
+
 ## Boot contract
 
 The launching side writes only:
