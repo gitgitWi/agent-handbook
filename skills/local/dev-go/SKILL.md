@@ -34,3 +34,9 @@ image      docker build or repository image task → exit 0 when deploy config c
 ```
 
 Never publish, release, or deploy from an agent verification gate. Build artifacts only; a human or approved deployment workflow performs release.
+
+## Human Reference
+
+For people, not for agents to recite.
+
+- [Google Go Style Guide](https://google.github.io/styleguide/go/)

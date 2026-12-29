@@ -40,3 +40,9 @@ format      <package-scoped command> → exit 0
 ```
 
 Add integration or browser gates when the slice crosses those boundaries. Do not merge with a typecheck or test command skipped because it was slow; either run it or record the human-approved exception.
+
+## Human Reference
+
+For people, not for agents to recite.
+
+- [Google TypeScript Style Guide](https://google.github.io/styleguide/tsguide.html)

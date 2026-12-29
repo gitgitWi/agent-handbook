@@ -128,6 +128,7 @@ Local stack skills:
 - `dev-react-web`
 - `dev-react-native`
 - `dev-go`
+- `dev-rust`
 - `dev-kotlin-spring`
 - `dev-python`
 - `dev-container-k8s`
@@ -137,11 +138,11 @@ Local stack skills:
 - `writing-style` — tone, language, structure, tables, line breaks.
 - `mermaid` — diagram choice, sequence failure branches, colors, render validation.
 - `prompting` — model-family prompting principles and executor prompt shape.
-- `react-code-style` — portable React and TypeScript rules.
+- `react-code-style` — lint-first enforcement plus portable React and TypeScript rules.
 - `commit-conventions` — atomic Conventional Commits and delivery hygiene.
 - `formatting` — oxfmt and prek formatting.
-- `frontend-architecture` — feature structure, bundles, dynamic loading, StyleX discipline.
-- `testing` — behavior-first tests, stand-ins, e2e cadence, cleanup.
+- `frontend-architecture` — Feature-Sliced Design with Steiger or lint enforcement, automated bundle budgets, concise StyleX and Astryx rules.
+- `testing` — enforcement hierarchy, behavior-first tests, stand-ins, e2e cadence, cleanup.
 - `multi-agent-workflow` — lanes, ownership, independent verification, capability tiers.
 
 ## Orchestration and tools

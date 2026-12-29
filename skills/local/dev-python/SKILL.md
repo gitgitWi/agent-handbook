@@ -34,3 +34,9 @@ image          docker build or repository image task → exit 0 when deploy conf
 ```
 
 Never publish packages, push images, or run deployment workflows from an agent verification gate.
+
+## Human Reference
+
+For people, not for agents to recite.
+
+- [Google Python Style Guide](https://google.github.io/styleguide/pyguide.html)

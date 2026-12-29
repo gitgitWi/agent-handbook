@@ -35,3 +35,10 @@ image      repository image build task → exit 0 when deploy config changed
 ```
 
 Never run deployment workflows, publish images, or apply infrastructure changes from an agent gate. Build evidence only; release belongs to the approved deployment path.
+
+## Human Reference
+
+For people, not for agents to recite.
+
+- [Android (Google) Kotlin Style Guide](https://developer.android.com/kotlin/style-guide)
+- [Kotlin Coding Conventions](https://kotlinlang.org/docs/coding-conventions.html)

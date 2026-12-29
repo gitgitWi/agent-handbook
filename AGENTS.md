@@ -7,11 +7,11 @@ Router for agents working in or with this handbook. Prefer the linked file over 
 - [guides/writing-style.md](./guides/writing-style.md) — tone, language, view selection, no wide tables, no hard wrapping.
 - [guides/mermaid.md](./guides/mermaid.md) — diagram choice, sequence failure branches, terminal colors, render validation.
 - [guides/prompting.md](./guides/prompting.md) — model-family prompting principles, abstract capability tiers, executor prompt shape.
-- [guides/react-code-style.md](./guides/react-code-style.md) — seven portable React and TypeScript rules.
+- [guides/react-code-style.md](./guides/react-code-style.md) — lint-first enforcement plus seven portable React and TypeScript rules.
 - [guides/commit-conventions.md](./guides/commit-conventions.md) — atomic Conventional Commits, message cap, delivery hygiene.
 - [guides/formatting.md](./guides/formatting.md) — prek and oxfmt setup, scope, exclusions.
-- [guides/frontend-architecture.md](./guides/frontend-architecture.md) — feature-driven frontend structure, bundle discipline, StyleX boundaries.
-- [guides/testing.md](./guides/testing.md) — behavior-first tests, stand-ins, e2e cadence, resource cleanup.
+- [guides/frontend-architecture.md](./guides/frontend-architecture.md) — Feature-Sliced Design enforced by Steiger or eslint-plugin-boundaries, automated bundle budgets, concise StyleX and Astryx rules.
+- [guides/testing.md](./guides/testing.md) — enforcement hierarchy, behavior-first tests, stand-ins, e2e cadence, resource cleanup.
 - [guides/multi-agent-workflow.md](./guides/multi-agent-workflow.md) — pipeline, lanes, isolation, verification, formal-verification gate.
 
 ## Skills
@@ -34,6 +34,7 @@ Local stack contracts live in `skills/local/` and are linked per project with `s
 - `dev-react-web`
 - `dev-react-native`
 - `dev-go`
+- `dev-rust`
 - `dev-kotlin-spring`
 - `dev-python`
 - `dev-container-k8s`
