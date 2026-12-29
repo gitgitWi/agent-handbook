@@ -10,4 +10,4 @@ repos:
         entry: scripts/hooks/oxfmt-staged.sh
         language: system
         pass_filenames: true
-        files: ^(skills/|guides/|\.cursor/|scripts/hooks/).+\.(tsx?|jsx?|jsonc?|md|ya?ml|toml|css|html)$|^(AGENTS|README)\.md$|^\.(pre-commit-config\.yaml|oxfmtrc\.jsonc)$|^package\.json$
+        files: ^(skills/|guides/|orchestration/|\.claude-plugin/|\.cursor/|scripts/hooks/).+\.(tsx?|jsx?|jsonc?|md|ya?ml|toml|css|html)$|^(AGENTS|README)\.md$|^\.(pre-commit-config\.yaml|oxfmtrc\.jsonc)$|^package\.json$

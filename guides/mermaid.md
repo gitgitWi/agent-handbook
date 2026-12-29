@@ -1,22 +1,83 @@
 ---
 title: Mermaid diagrams
-when_to_read: choosing or checking a diagram for a technical document
+when_to_read: writing or reviewing a Mermaid diagram in a document, issue, or PR body
 summary:
-  - Choose a diagram that exposes a branch, interaction, or relationship.
-  - Render the diagram before you hand off the document.
+  - Use the smallest diagram that carries one claim
+  - Keep the happy path unbranched; put exceptions in inline alt blocks at the failing request
+  - Quote labels, use br for line breaks, color terminal states, and validate by rendering
 ---
 
 # Mermaid diagrams
 
-Use a diagram when the reader must see how parts relate. Use a sentence or list for a straight sequence with no branch.
+## Choose the diagram
 
-- `flowchart`: show decisions and their outcomes.
-- `sequenceDiagram`: show which actors send or receive messages and in what order.
-- `erDiagram`: show relationships between data entities and their cardinality.
-- `journey`: show what a user does across stages of a workflow.
+Use one diagram for one claim. If a diagram only says “A then B then C”, write one line instead.
 
-Use stable diagram types. Give nodes short identifiers and put reader-facing labels in quotes when they contain punctuation or non-ASCII text. Close each `subgraph` with `end`. Place the diagram beside the text it supports. Explain the reason for a choice in prose; do not repeat the diagram.
+- `flowchart` for branching, gates, dependency, or a race.
+- `sequenceDiagram` for hand-off, ordering, attack paths, or who sends what to whom.
+- `stateDiagram` for a state machine.
+- `timeline` for deployment or rollout skew.
+- An indented tree or pseudocode when Mermaid adds no information.
 
-Render the diagram in the target viewer before handoff. A syntax check does not confirm that the layout works. Check that labels, arrows, and branch outcomes are readable. See [writing style](./writing-style.md#show-do-not-narrate) for when to use a different format.
+AS-IS and TO-BE are separate blocks with the same participants and node names. The difference should be the only thing that moves.
 
-Adapted from the [Council Flow Mermaid reference](https://github.com/gitgitWi/council-flow/blob/667f4bbb6da125172abec827e82df8b6f092a5ab/references/mermaid.md).
+## sequenceDiagram failure cases
+
+Draw the happy path as the unbranched main line, top to bottom. Directly under the request that can fail, add an `alt` block that contains only that step's exceptions. Continue the happy path after `end`.
+
+```mermaid
+sequenceDiagram
+  participant U as User
+  participant A as App
+  participant S as Server
+  U->>A: submit
+  A->>S: save
+  alt exception — timeout
+    S--xA: no response
+    A-->>U: retryable error
+  else exception — validation failure
+    S-->>A: 422
+    A-->>U: field error
+  end
+  S-->>A: saved
+  A-->>U: success
+```
+
+Never wrap the happy path in `alt normal`. Never collect every exception at the bottom. Skipping every `alt` block must leave the happy path.
+
+## Labels and syntax
+
+- Quote labels with punctuation: `A["save (retry) · audit"]`.
+- Use `<br/>` for a line break inside a node or label.
+- Use `→`, not LaTeX arrows.
+- Avoid `|` inside sequence-diagram message text.
+- Use `[("name")]` for storage or queues, `{"name"}` for decisions, and `["name"]` for steps.
+- In `timeline`, do not quote `section` labels. A colon separates events, so write each event deliberately.
+
+## Terminal colors
+
+Use the same terminal palette everywhere:
+
+- Failure: `style N fill:#ffebee,stroke:#c62828,color:#c62828`
+- Success: `style N fill:#e8f5e9,stroke:#2e7d32,color:#2e7d32`
+- Degraded or recoverable: `style N fill:#fff3e0,stroke:#e65100,color:#e65100`
+
+Mark blocked and surviving paths with `✅` or `❌` when the distinction carries the claim.
+
+## Render validation
+
+Validate by rendering every block before hand-off. Syntax parsing is not enough.
+
+Preferred command when the project provides it:
+
+```bash
+mermaid-check <file.md>
+```
+
+Fallback with the official CLI in real headless Chrome:
+
+```bash
+npx -y @mermaid-js/mermaid-cli@latest -i block.mmd -o block.svg
+```
+
+Do not rely on `mermaid.parse()` under jsdom. It checks grammar but cannot prove that the diagram renders.

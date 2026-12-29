@@ -1,102 +1,88 @@
 ---
 title: Writing style
-when_to_read: writing any agent-facing or human-facing document, PR/issue body, commit message, or skill/guide in this handbook
+when_to_read: writing any document, PR or issue body, review comment, commit message, or code comment
 summary:
-  - Tone — no mannered prose, no verbosity, no over-clipping
-  - Language — agents English, humans Korean; derived canon rule when both exist
-  - Show structure instead of narrating it; prefer heading/list over wide tables; no hard wrap
+  - Write plainly; one idea per sentence; keep technical terms in English
+  - Write each task document once in the user or team language; never maintain a translated copy
+  - Show structure with the smallest view; do not use wide tables for people; no hard wrapping
 ---
 
 # Writing style
 
-## Tone — three failure modes
+## Tone
 
-Applies to session messages, documents, PR/issue bodies, review comments, commit messages, and code comments.
+Use plain, direct language in every language. Avoid four failures:
 
-### 1. Mannered prose
+1. **Mannered prose.** Use the literal statement, not a metaphor. Write “a parameter worth adjusting”, not “a dial worth turning”.
+2. **Verbosity.** If removing a sentence does not change the reader's next action, remove it.
+3. **Over-clipping.** Do not drop the words that carry the logic. A person who was not in the room must follow the text in one read.
+4. **Over-translated technical terms.** Keep established development terms in English: `header`, `cache`, `stream`, `endpoint`, `payload`, `retry`, `throttle`, `polling`, `cookie`, `table`. Write the sentence around them in the reader's language.
 
-Metaphor instead of the literal statement. Prefer the literal phrase when one exists. Mannered prose showcases the writer, makes the reader decode, and drags in uncontrolled connotations.
+Korean work documents use plain noun-form endings where natural. Do not use honorific narration in operating documents.
 
-Upstream nod: [Prompting Claude Fable 5.1 — Writing density](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-1.md). Short form: "remove all mannered prose".
+## Language — one document, one language, one copy
 
-### 2. Verbosity
-
-Restating the same point, burying the conclusion, background that does not change the reader's next action. Test: if removing it would not change what the reader does next, remove it.
-
-### 3. Over-clipping
-
-Overcorrecting into telegraphese — dropping connecting words until someone who was not in the room cannot follow on one read. Short is not the same as plain; precise is not the same as concise.
-
-### Korean surface form
-
-- No honorific speech level (경어체) in Korean work docs.
-- Prefer noun-form endings (명사형 어미) where natural for notes and operating docs.
-- Plain tone; no padding.
-- Keep established development terms such as `header`, `cache`, and `endpoint` in English. Write the surrounding sentence in Korean.
-
-## Language — the reader decides
-
-- **Agents → English.** `AGENTS.md`, skills, guides, `brief.md`, `plan.md`, `tasks.md`.
-- **Humans → Korean.** Decision docs, PR/issue/commit text, `brief-ko.md`, `plan-ko.md`.
-
-Who must read and act decides the language — directory is only a proxy.
-
-### When one piece needs two audiences, split the file
-
-Do not mix a Korean decision section into an English technical document. Write a derived document (`plan-ko.md` next to `plan.md`).
-
-Exception for intake: `brief-ko.md` is written **first** with the user; after confirmation, `brief.md` becomes canon and `brief-ko.md` is re-derived (see `settle-spec`).
-
-Rules once an English canon exists:
-
-1. Canonical version is English. Derived first line links the canon and states it is derived. On disagreement, English wins — regenerate the derived file.
-2. Trim explanation, not options. A decision carries recommendation, alternatives, and reasoning.
-3. Derived file carries no new facts.
-4. If there is nothing to decide, do not write a Korean copy.
+- Write shared agent-facing guides and skills in English.
+- Write task documents (`intent.md`, `spec.md`, `plan.md`) once in the user or team's language.
+- Never maintain a translated duplicate. Retired shapes are language-suffixed duplicates of briefs, plans, and task lists.
+- A decision for a person keeps its options: recommendation, alternatives, and the reason for each.
+- Do not rewrite old documents only for style. Fix style when touching the document for another reason.
 
 ## Show, do not narrate
 
-Where structure already exists — algorithm, call order, file layout, component hierarchy, branch — show it in that structure.
+When structure already exists, show it in that structure. Pick the single smallest view that carries the point.
 
-- **policy, algorithm, step order** → pseudocode (`text`)
-- **runtime control flow** → indented call tree (`text`)
-- **file/module ownership or change scope** → shallow file tree; `[ADD]` · `[MODIFY]` · `[DELETE]` + reason (`text`)
-- **UI hierarchy and state owners** → component tree (`tsx`)
-- **branch, hand-off, data flow** → one Mermaid `flowchart` or `sequenceDiagram` (`mermaid`)
-- **what changed in an existing shape** → same tree/list as `diff` (`diff`)
-- **parallel cases with the same fields** → see Tables below
-- **comparison too dense for Mermaid; layout; slide** → one focused HTML file
+```text
+view                      form                                                   question it answers
+algorithm or policy       pseudocode in a text fence                             what happens, in what order
+runtime control flow      indented call tree in a text fence                     what fires next
+UI structure              component tree                                         where state lives
+change scope              shallow file tree with [ADD] [MODIFY] [DELETE]         what changed and why
+interaction or branching  one Mermaid flowchart or sequenceDiagram               what calls what and where it branches
+change to an existing     the same tree or list as a diff fence                  what moved
+shape
+```
 
-- Pick the single smallest view that carries the point.
-- A diagram is body text, not decoration. Prose holds only what the view cannot — _why this option_.
-- Verify Mermaid by rendering, not by parse alone. Use `<br/>` inside nodes; quote labels with punctuation.
-- Place each view next to the short prose it supports.
+Rules:
 
-### Tables
+- A diagram is body text, not decoration. Do not repeat it in prose.
+- Prose carries what a view cannot carry: why this option was chosen.
+- Do not add a diagram that only says “A then B then C”; write one line instead.
+- Put each view beside the text it supports.
+- If the shape already exists and the point is what changed, use a `diff` fence.
+- Verify Mermaid by rendering. See [mermaid.md](./mermaid.md).
 
-Markdown tables render poorly on many platforms once they grow wide. Prefer a **heading + list** (or a numbered list of sections) when any of these hold:
+## Tables — not for people
 
-- The table would have **three or more columns**.
-- One column is only a row index / sequence number (`#`, `1`, `2` …) — put the number in the heading or list marker instead.
-- A cell needs more than one short fact, or would need a line break.
+A document a person reads has no Markdown table of two or more columns and no space-aligned table inside a code block.
 
-Two-column tables (label → value, or type → when) are fine when cells stay one line.
+Use this instead:
 
-**Exception:** a short option-comparison matrix where columns are alternatives (추천안 · 대안) and rows are the same fields — keep that as a table so choices stay side by side.
+- One list item per row.
+- Other cells as sub-items in the form `<field>: <value>`.
+- A shallow tree for containment or ownership.
+- Pseudocode for sequence or policy.
 
-For documents a human reads and acts on, also follow [`write-for-human`](../skills/write-for-human/SKILL.md).
+Machine-generated output is exempt. The only planned human-facing exception is the AS-IS / TO-BE screenshot comparison in `pr-writer`.
 
-## Line breaks — no hard wrapping
+Agent-only notes may use at most two columns. A third column means a bullet list.
 
-Do not insert line breaks to hit a column width. One paragraph, list item, or PR/issue line = one line; leave wrapping to the reader's editor.
+## Guide compression
 
-Exception: inside code fences, follow that language's formatter.
+Guides and skills are read repeatedly. Keep only what a frontier model would not already know.
 
-A line break is punctuation. Spending it on visual width loses the signal, makes one-word fixes reflow whole paragraphs in diffs, and cuts readers mid-sentence.
+Keep:
 
-A table cell cannot hold a line break. If content needs multiple lines, use a heading + list instead of a table.
+- Project-specific decisions, ownership, commands, paths, ids, measured constraints, stop conditions, and exit codes.
+- One-line directives where no tool enforces the practice.
 
-## References
+Cut:
 
-- Adapted from personal document-convention rules (est-work `rules/document-conventions.md`).
-- View catalogue patterns also informed by [humanlayer show-me](https://raw.githubusercontent.com/humanlayer/skills/refs/heads/main/plugins/show-me/skills/show-me/SKILL.md) (see `write-for-human`).
+- General engineering education.
+- Repeated self-check prose that duplicates the procedure.
+- Style already enforced by a formatter or linter.
+- Long examples for basic practice.
+
+## Line breaks
+
+No hard wrapping for column width. One paragraph, list item, PR body line, issue body line, or code comment is one line. Code fences follow the formatter of that language.
