@@ -1,0 +1,96 @@
+#!/usr/bin/env python3
+"""Rewrites every Markdown table in the given files as nested bullet lists, in place.
+
+Why: the user reads documents, not spreadsheets — 「테이블 컬럼 2개 이상인 경우는 리스트로」 (user, 2026-10-16;
+rules/document-conventions.md §Tables). A row becomes one bullet led by its first cell, and each other non-empty cell
+becomes a sub-bullet `<header>: <value>`. Tables inside fenced code blocks are left alone.
+
+Usage
+  bin/md-table-to-list <file.md> [...]      rewrite in place, print what changed
+  bin/md-table-to-list -n <file.md> [...]   print the result to stdout, change nothing
+"""
+import re
+import sys
+
+ROW = re.compile(r"^\s*\|.*\|\s*$")
+SEP = re.compile(r"^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$")
+
+
+def cells(line):
+    s = line.strip()
+    if s.startswith("|"):
+        s = s[1:]
+    if s.endswith("|") and not s.endswith("\\|"):
+        s = s[:-1]
+    parts, cur, i = [], "", 0
+    while i < len(s):
+        if s[i] == "\\" and i + 1 < len(s) and s[i + 1] == "|":
+            cur += "|"
+            i += 2
+            continue
+        if s[i] == "|":
+            parts.append(cur.strip())
+            cur = ""
+        else:
+            cur += s[i]
+        i += 1
+    parts.append(cur.strip())
+    return parts
+
+
+def convert(text):
+    lines = text.split("\n")
+    out, i, fence, n = [], 0, False, 0
+    while i < len(lines):
+        line = lines[i]
+        if line.lstrip().startswith("```"):
+            fence = not fence
+            out.append(line)
+            i += 1
+            continue
+        if not fence and ROW.match(line) and i + 1 < len(lines) and SEP.match(lines[i + 1]):
+            head = cells(line)
+            i += 2
+            rows = []
+            while i < len(lines) and ROW.match(lines[i]):
+                rows.append(cells(lines[i]))
+                i += 1
+            n += 1
+            for r in rows:
+                r += [""] * (len(head) - len(r))
+                first = r[0] or "(빈 칸)"
+                lead = "- **%s**" % first if not first.startswith(("**", "`")) else "- %s" % first
+                rest = [(h, v) for h, v in zip(head[1:], r[1:]) if v and v != "—"]
+                if len(head) == 2 and rest:
+                    out.append("%s — %s" % (lead, rest[0][1]))
+                    continue
+                out.append(lead)
+                for h, v in rest:
+                    out.append("  - %s: %s" % (h or "·", v))
+            continue
+        out.append(line)
+        i += 1
+    return "\n".join(out), n
+
+
+def main():
+    args = sys.argv[1:]
+    dry = False
+    if args and args[0] == "-n":
+        dry, args = True, args[1:]
+    if not args or args[0] in ("-h", "--help"):
+        print(__doc__)
+        sys.exit(0 if args else 2)
+    for p in args:
+        text = open(p, encoding="utf-8").read()
+        new, n = convert(text)
+        if dry:
+            sys.stdout.write(new)
+            continue
+        if n:
+            open(p, "w", encoding="utf-8").write(new)
+        print("%s: %d table(s) → lists" % (p, n))
+
+
+if __name__ == "__main__":
+    main()

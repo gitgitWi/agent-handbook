@@ -1,0 +1,25 @@
+{
+  "name": "agent-handbook",
+  "metadata": {
+    "version": "1.0.0",
+    "description": "Portable agent workflow handbook with global workflow skills."
+  },
+  "plugins": [
+    {
+      "name": "handbook",
+      "version": "1.0.0",
+      "description": "Global workflow skills for writing, planning, testing, review, and formal verification. Stack-specific local skills are linked per repository with handbook-link use.",
+      "skills": [
+        "./skills/global/write-for-human/SKILL.md",
+        "./skills/global/settle-spec/SKILL.md",
+        "./skills/global/planner/SKILL.md",
+        "./skills/global/test-writer/SKILL.md",
+        "./skills/global/pr-writer/SKILL.md",
+        "./skills/global/spec-verify/SKILL.md",
+        "./skills/global/statechart/SKILL.md",
+        "./skills/global/code-review-brief/SKILL.md",
+        "./skills/global/review-triage/SKILL.md"
+      ]
+    }
+  ]
+}
