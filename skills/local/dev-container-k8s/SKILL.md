@@ -32,3 +32,10 @@ manifest validate kubectl apply --dry-run=client -f <manifest> → exit 0 when m
 ```
 
 Never push an image, apply to a cluster, mutate cloud resources, or trigger a production deployment workflow from an agent verification gate. Record the exact command a human or approved pipeline must run next.
+
+## Human Reference
+
+For people, not for agents to recite.
+
+- [Dockerfile Best Practices](https://docs.docker.com/build/building/best-practices/)
+- [Kubernetes Configuration Overview](https://kubernetes.io/docs/concepts/configuration/overview/)

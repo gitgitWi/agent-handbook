@@ -53,3 +53,9 @@ EXPO_OFFLINE=1 npx expo-doctor
 
 6. Reproduce with a cold launch in Release configuration on the simulator at least three times. Kill the app fully between launches; a warm resume is not evidence.
 7. If the crash happens only on device, compare Debug and Release signing, entitlements, embedded frameworks, and environment variables. Do not randomly toggle settings; change one variable per experiment.
+
+## Human Reference
+
+For people, not for agents to recite. Inherits the [Google TypeScript Style Guide](https://google.github.io/styleguide/tsguide.html) from `dev-ts`.
+
+- [Expo Docs](https://docs.expo.dev/)

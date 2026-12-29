@@ -2,8 +2,8 @@
 title: React and TypeScript code style
 when_to_read: writing or reviewing React or TypeScript in a project that adopts this handbook
 summary:
-  - Seven portable rules for new code and files already being touched
-  - Arrows by default, with five function-declaration exceptions
+  - Enforce with TypeScript strict and ESLint or Oxlint rules first; prose covers only what tools do not check
+  - Seven portable rules for new code and files already being touched; arrows by default, with five function-declaration exceptions
   - Platform differences belong in the consuming project, not in these rules
 ---
 
@@ -11,13 +11,23 @@ summary:
 
 These rules apply to new code and to files migrated as they are touched. Do not rewrite a legacy file only for style.
 
+## Enforcement first
+
+Enforcement order: type system → linter/formatter → executable test → doc. If a tool can enforce a rule, configure the tool and do not restate the rule in docs or code comments.
+
+- TypeScript: `strict` on.
+- ESLint or Oxlint: `max-depth: 2` (rule 2), `max-params: 2` (rule 4; in ESLint use `@typescript-eslint/max-params` so a `this` parameter does not count), `unicorn/no-null` (rule 5; suppress inline with a reason at external-API call sites).
+- The formatter owns layout. Do not argue layout in review.
+
+Rules 2, 4, and 5 are lint-enforced and stay as short pointers. Rules 1, 3, 6, and 7 are prose-only because tools do not check them directly.
+
 ## 1. Early return and guard clauses
 
 Reject invalid state at the top of a function. Do not wrap the whole body in an `if` or `try`.
 
-## 2. Function separation — maximum two levels of nesting
+## 2. Maximum two levels of nesting
 
-Control-flow nesting (`if`, `try`, `for`) has a maximum of two levels. Extract a named helper beyond that.
+Enforced by `max-depth`. Extract a named helper beyond two levels.
 
 ## 3. Arrow functions by default
 
@@ -31,11 +41,11 @@ Use arrow functions for utility, helper, and factory functions. Reserve the `fun
 
 ## 4. Object parameters for three or more arguments
 
-A function with three or more parameters takes one object argument with a named type.
+Enforced by `max-params`. Use one object argument with a named type.
 
 ## 5. Prefer `undefined` over `null`
 
-Use `undefined` for absent values. Use `null` only where an external API or platform type requires it.
+Enforced by `unicorn/no-null`. Use `null` only where an external API or platform type requires it.
 
 ## 6. Array methods over loops
 

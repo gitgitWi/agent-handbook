@@ -2,12 +2,27 @@
 title: Testing
 when_to_read: writing, reviewing, or planning tests at any level
 summary:
+  - Enforcement order is type system, linter/formatter, executable test, then doc; turn invariants into runnable tests, not comments
   - Assert behavior, not implementation; place each behavior at the level that can see it
   - Unit mock setup has a fifteen-line escalation threshold; integration and e2e classify stand-ins by kind
   - Run changed e2e tests while working and the full suite once before PR; close only resources you opened
 ---
 
 # Testing
+
+## Enforcement hierarchy
+
+Enforce a rule at the first level that can hold it: type system → linter/formatter → executable test → doc. A rule enforced at an earlier level is not repeated as doc prose or a code comment.
+
+Turn each of these into a runnable check:
+
+- Behavioral invariant: unit or integration test.
+- Regression: a test that failed before the fix.
+- Spec line: a test written before implementation (see the last section).
+- Architecture or boundary rule: a lint rule (Steiger, `eslint-plugin-boundaries`) or an architecture test.
+- Stateful protocol or UI state machine: a model check with `tla-ts` (`tools/spec-verify --engine tla-ts`) or `react-tla` when formal verification applies — [spec-verify](../skills/global/spec-verify/SKILL.md).
+
+A doc or comment keeps only the reason a rule exists and what no tool can check.
 
 ## Core rules
 
@@ -25,6 +40,7 @@ summary:
 - Python API: unit-test pure rules. Use an in-process client or direct handler invocation plus SQLite or containers for narrow integration tests.
 - Kotlin and Spring: unit-test pure algorithms. Use slice tests or containers for web, persistence, lock, and transaction behavior.
 - Go: unit-test pure functions. Use `httptest` and real dependencies in containers. Do not mock types you do not own.
+- Rust: unit-test pure logic in-module. Put crate-boundary behavior in `tests/`. Use real dependencies in containers.
 
 Authentication flows lean toward integration and e2e. Unit tests cover only pure token, claim, expiry, URL, and state-building logic.
 

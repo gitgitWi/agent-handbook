@@ -1,6 +1,6 @@
 ---
 name: test-writer
-description: Write or repair tests that assert behavior at the correct level. Use when implementing a spec, adding regression coverage, reviewing weak tests, or deciding whether logic needs a unit, integration, browser, or end-to-end test.
+description: Write or repair tests that assert behavior at the correct level, and turn invariants, regressions, and boundary rules into runnable checks instead of comments or docs. Use when implementing a spec, adding regression coverage, reviewing weak tests, or deciding whether logic needs a unit, integration, browser, or end-to-end test.
 ---
 
 # Test writer
@@ -15,6 +15,17 @@ Canon: [guides/testing.md](../../../guides/testing.md). Follow that guide for be
 - Constraints on browsers, containers, devices, network access, and reusable stacks.
 
 If any input is missing, inspect the repository before writing. Do not invent a test framework.
+
+## Enforcement hierarchy
+
+Type system → linter/formatter → executable test → doc. When asked to document an invariant, regression, or boundary rule, write the check first. Add prose only if the requester still wants it after seeing the check.
+
+- Behavioral invariant or spec line: unit, integration, or e2e test.
+- Regression: a test that fails on the pre-fix code.
+- Architecture or boundary rule: lint rule or architecture test.
+- Stateful protocol or UI state machine: `tla-ts` (`tools/spec-verify --engine tla-ts`) or `react-tla` model check when formal verification applies, through [spec-verify](../spec-verify/SKILL.md).
+
+Do not add a code comment or doc paragraph that restates what a passing check already proves.
 
 ## Placement loop
 
